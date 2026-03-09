@@ -1,0 +1,131 @@
+# ------------------------------------------------------------------
+# Tokamak Oracle Network – 5-agent local demo
+# ------------------------------------------------------------------
+
+x-agent-common: &agent-common
+  build:
+    context: ..
+    dockerfile: docker/Dockerfile.agent
+  env_file:
+    - .env
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  restart: unless-stopped
+  depends_on:
+    anvil:
+      condition: service_healthy
+  networks:
+    oracle_net: {}
+
+services:
+  anvil:
+    image: ghcr.io/foundry-rs/foundry:latest
+    entrypoint: ["anvil"]
+    command: ["--host", "0.0.0.0", "--block-time", "2", "--chain-id", "31337"]
+    ports:
+      - "8545:8545"
+    networks:
+      oracle_net:
+        ipv4_address: 172.28.0.10
+    healthcheck:
+      test: ["CMD", "cast", "block-number", "--rpc-url", "http://localhost:8545"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  agent-0:
+    <<: *agent-common
+    environment:
+      - AGENT_INDEX=0
+      - AGENT_ID=0
+      - RPC_URL=http://anvil:8545
+      - CHAIN_ID=31337
+      - HEARTBEAT_INTERVAL=30000
+      - AI_PROVIDER=ollama
+      - AI_MODEL=minimax-m2.5:cloud
+      - OLLAMA_URL=http://host.docker.internal:11434
+      - DIAL_PEERS=172.28.0.21:4002,172.28.0.22:4003,172.28.0.23:4004,172.28.0.24:4005
+    ports:
+      - "4001:4001"
+    networks:
+      oracle_net:
+        ipv4_address: 172.28.0.20
+
+  agent-1:
+    <<: *agent-common
+    environment:
+      - AGENT_INDEX=1
+      - AGENT_ID=1
+      - RPC_URL=http://anvil:8545
+      - CHAIN_ID=31337
+      - HEARTBEAT_INTERVAL=30000
+      - AI_PROVIDER=ollama
+      - AI_MODEL=minimax-m2.5:cloud
+      - OLLAMA_URL=http://host.docker.internal:11434
+      - DIAL_PEERS=172.28.0.20:4001,172.28.0.22:4003,172.28.0.23:4004,172.28.0.24:4005
+    ports:
+      - "4002:4002"
+    networks:
+      oracle_net:
+        ipv4_address: 172.28.0.21
+
+  agent-2:
+    <<: *agent-common
+    environment:
+      - AGENT_INDEX=2
+      - AGENT_ID=2
+      - RPC_URL=http://anvil:8545
+      - CHAIN_ID=31337
+      - HEARTBEAT_INTERVAL=30000
+      - AI_PROVIDER=ollama
+      - AI_MODEL=minimax-m2.5:cloud
+      - OLLAMA_URL=http://host.docker.internal:11434
+      - DIAL_PEERS=172.28.0.20:4001,172.28.0.21:4002,172.28.0.23:4004,172.28.0.24:4005
+    ports:
+      - "4003:4003"
+    networks:
+      oracle_net:
+        ipv4_address: 172.28.0.22
+
+  agent-3:
+    <<: *agent-common
+    environment:
+      - AGENT_INDEX=3
+      - AGENT_ID=3
+      - RPC_URL=http://anvil:8545
+      - CHAIN_ID=31337
+      - HEARTBEAT_INTERVAL=30000
+      - AI_PROVIDER=ollama
+      - AI_MODEL=minimax-m2.5:cloud
+      - OLLAMA_URL=http://host.docker.internal:11434
+      - DIAL_PEERS=172.28.0.20:4001,172.28.0.21:4002,172.28.0.22:4003,172.28.0.24:4005
+    ports:
+      - "4004:4004"
+    networks:
+      oracle_net:
+        ipv4_address: 172.28.0.23
+
+  agent-4:
+    <<: *agent-common
+    environment:
+      - AGENT_INDEX=4
+      - AGENT_ID=4
+      - RPC_URL=http://anvil:8545
+      - CHAIN_ID=31337
+      - HEARTBEAT_INTERVAL=30000
+      - AI_PROVIDER=ollama
+      - AI_MODEL=minimax-m2.5:cloud
+      - OLLAMA_URL=http://host.docker.internal:11434
+      - DIAL_PEERS=172.28.0.20:4001,172.28.0.21:4002,172.28.0.22:4003,172.28.0.23:4004
+    ports:
+      - "4005:4005"
+    networks:
+      oracle_net:
+        ipv4_address: 172.28.0.24
+
+networks:
+  oracle_net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24

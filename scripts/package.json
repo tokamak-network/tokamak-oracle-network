@@ -1,0 +1,8 @@
+{
+  "name": "tokamak-oracle-scripts",
+  "type": "module",
+  "dependencies": {
+    "viem": "^2.21.0",
+    "tsx": "^4.19.0"
+  }
+}

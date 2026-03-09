@@ -1,0 +1,27 @@
+*.md
+node_modules
+
+# Environment files
+.env
+.env.local
+!.env.sample
+!.env.local.sample
+!.env.example
+
+# Build outputs
+dashboard/.next/
+contracts/lib/
+contracts/out/
+contracts/cache/
+contracts/broadcast/
+
+# Editor / IDE
+*.swp
+*.swo
+*~
+
+# Logs
+*.log
+
+# TypeScript build cache
+*.tsbuildinfo

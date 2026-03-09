@@ -1,0 +1,16 @@
+# mprocs configuration for Tokamak Oracle Network
+procs:
+  Compose:
+    shell: "docker compose up --build"
+  Anvil:
+    shell: "while true; do docker compose logs -f anvil; sleep 1; done"
+  Agent-0:
+    shell: "while true; do docker compose logs -f agent-0; sleep 1; done"
+  Agent-1:
+    shell: "while true; do docker compose logs -f agent-1; sleep 1; done"
+  Agent-2:
+    shell: "while true; do docker compose logs -f agent-2; sleep 1; done"
+  Agent-3:
+    shell: "while true; do docker compose logs -f agent-3; sleep 1; done"
+  Agent-4:
+    shell: "while true; do docker compose logs -f agent-4; sleep 1; done"
