@@ -36,7 +36,7 @@ export class JudgmentEngine {
   }
 
   /// Execute judgment for a request
-  async executeJudgment(requestId: bigint, queryDocument: QueryDocument, startTime?: number): Promise<{
+  async executeJudgment(requestId: bigint, queryDocument: QueryDocument): Promise<{
     result: string;
     resultBytes: `0x${string}`;
     resultHash: `0x${string}`;
@@ -50,11 +50,6 @@ export class JudgmentEngine {
     if (queryDocument.preset && queryDocument.preset.preset === 'upbit-candle') {
       // Upbit candle preset — fetch deterministic data from API, compare close price vs targetPrice
       const preset = { ...queryDocument.preset };
-
-      // Override targetTime with startTime from event if provided (essential for periodical oracles)
-      if (startTime) {
-        preset.targetTime = new Date(startTime * 1000).toISOString();
-      }
 
       logger.info(
         { requestId: Number(requestId), market: preset.market, unit: preset.unit, targetTime: preset.targetTime, targetPrice: preset.targetPrice, usePrevious: preset.usePreviousCloseAsTarget },

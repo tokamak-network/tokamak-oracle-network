@@ -72,10 +72,6 @@ export function UpbitPresetForm() {
   const [quorum, setQuorum] = useState(4);
   const activeAgents = Number(stats.activeAgents || 0);
 
-  // Oracle type & Interval
-  const [oracleType, setOracleType] = useState<'ONE_TIME' | 'PERIODICAL'>('ONE_TIME');
-  const [interval, setIntervalVal] = useState(3600);
-
   // Time slots - regenerate when unit changes
   const [now, setNow] = useState(() => new Date());
   
@@ -157,7 +153,6 @@ export function UpbitPresetForm() {
       startTime: startTimeUnix,
       deadline: deadlineUnix,
       disputeWindowSeconds: 60,
-      interval: oracleType === 'PERIODICAL' ? interval : 0,
     });
   };
 
@@ -183,71 +178,6 @@ export function UpbitPresetForm() {
             합의합니다.
           </p>
         </div>
-      </div>
-
-      {/* Oracle Type Selection */}
-      <div className="glass-card p-5 space-y-4">
-        <label className="input-label flex items-center gap-2">
-          <TrendingUp className="w-3.5 h-3.5 text-brand" />
-          오라클 실행 타입
-        </label>
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            key="ONE_TIME"
-            type="button"
-            onClick={() => setOracleType('ONE_TIME')}
-            className={cn(
-              'flex flex-col items-center px-4 py-3 rounded-lg border transition-all',
-              oracleType === 'ONE_TIME' ? 'bg-brand/15 border-brand/50 text-brand' : 'bg-slate-800/40 border-slate-700/50 text-slate-400'
-            )}
-          >
-            <span className="text-sm font-bold">1회 실행</span>
-            <span className="text-[10px]">지정된 캔들 마감 시 1회 실행</span>
-          </button>
-          <button
-            key="PERIODICAL"
-            type="button"
-            onClick={() => setOracleType('PERIODICAL')}
-            className={cn(
-              'flex flex-col items-center px-4 py-3 rounded-lg border transition-all',
-              oracleType === 'PERIODICAL' ? 'bg-brand/15 border-brand/50 text-brand' : 'bg-slate-800/40 border-slate-700/50 text-slate-400'
-            )}
-          >
-            <span className="text-sm font-bold">주기적 실행</span>
-            <span className="text-[10px]">매 주기마다 반복 실행</span>
-          </button>
-        </div>
-
-        {oracleType === 'PERIODICAL' && (
-          <div className="pt-2 animate-in fade-in slide-in-from-top-1">
-            <label className="text-[11px] text-slate-500 mb-1.5 block">반복 주기 (초)</label>
-            <div className="grid grid-cols-3 gap-2">
-              {[300, 600, 1800, 3600, 86400].map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => setIntervalVal(s)}
-                  className={cn(
-                    'px-3 py-1.5 rounded-md text-[10px] font-semibold border transition-all',
-                    interval === s ? 'bg-brand/20 border-brand/50 text-brand' : 'bg-slate-800 border-slate-700 text-slate-500'
-                  )}
-                >
-                  {s === 300 ? '5분' : s === 600 ? '10분' : s === 1800 ? '30분' : s === 3600 ? '1시간' : '1일'}
-                </button>
-              ))}
-              <input
-                type="number"
-                value={interval}
-                onChange={(e) => setIntervalVal(Number(e.target.value))}
-                className="input-field py-1 px-3 text-xs min-w-[80px]"
-                placeholder="Seconds"
-              />
-            </div>
-            <p className="text-[10px] text-slate-600 mt-2">
-              Oracle will run every <span className="text-brand font-medium">{formatDuration(interval)}</span>
-            </p>
-          </div>
-        )}
       </div>
 
       {/* Step 1: Market Selection */}
@@ -351,7 +281,7 @@ export function UpbitPresetForm() {
         <div className="flex items-center justify-between">
           <label className="input-label flex items-center gap-2">
             <Clock className="w-3.5 h-3.5 text-brand" />
-            {oracleType === 'PERIODICAL' ? '3. 시작 시간 선택' : '3. 캔들 마감 시각 선택'}
+            3. 캔들 마감 시각 선택
           </label>
           <button
             type="button"
@@ -362,9 +292,7 @@ export function UpbitPresetForm() {
           </button>
         </div>
         <p className="text-[11px] text-slate-500 -mt-2">
-          {oracleType === 'PERIODICAL' 
-            ? '주기적 실행이 시작될 첫 번째 기준 시각을 선택하세요.' 
-            : '선택한 시각에 캔들이 마감되면 에이전트가 데이터를 조회합니다.'}
+          선택한 시각에 캔들이 마감되면 에이전트가 데이터를 조회합니다.
         </p>
         <div className="space-y-1.5">
           {visibleSlots.map((slot, idx) => (
@@ -409,8 +337,8 @@ export function UpbitPresetForm() {
       <div className="glass-card p-4 border-brand/20 bg-brand/5 flex items-center gap-3">
         <ShieldCheck className="w-5 h-5 text-brand" />
         <div className="text-xs">
-          <p className="text-slate-200 font-bold">오라클 생성 비용: 1,000 TON</p>
-          <p className="text-slate-500">생성 시점에 1,000 TON이 차감되며 에이전트 보상으로 사용됩니다.</p>
+          <p className="text-slate-200 font-bold">오라클 생성 비용: 100 TON</p>
+          <p className="text-slate-500">생성 시점에 100 TON이 차감되며 트레저리로 전송됩니다.</p>
         </div>
       </div>
 
@@ -431,7 +359,7 @@ export function UpbitPresetForm() {
               Processing...
             </>
           ) : !isAllowanceSufficient ? (
-            <>Approve 1,000 TON</>
+            <>Approve 100 TON</>
           ) : (
             <>
               <Send className="w-4 h-4" />

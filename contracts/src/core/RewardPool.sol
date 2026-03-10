@@ -18,6 +18,9 @@ contract RewardPool is IRewardPool, Ownable {
     // agentId → pending reward balance
     mapping(uint256 => uint256) private _pendingRewards;
 
+    // designer (address) → pending reward balance
+    mapping(address => uint256) private _designerRewards;
+
     // treasury pending balance
     uint256 private _treasuryBalance;
 
@@ -109,6 +112,29 @@ contract RewardPool is IRewardPool, Ownable {
     /// @inheritdoc IRewardPool
     function pendingTreasuryReward() external view returns (uint256) {
         return _treasuryBalance;
+    }
+
+    /// @inheritdoc IRewardPool
+    function depositForDesigner(address designer, uint256 amount, string calldata reason) external onlyAuthorized {
+        if (amount > 0) {
+            _designerRewards[designer] += amount;
+            token.safeTransferFrom(msg.sender, address(this), amount);
+            emit DesignerRewardDeposited(designer, amount, reason, _designerRewards[designer]);
+        }
+    }
+
+    /// @inheritdoc IRewardPool
+    function claimDesignerReward() external {
+        uint256 amount = _designerRewards[msg.sender];
+        require(amount > 0, "no pending designer rewards");
+        _designerRewards[msg.sender] = 0;
+        token.safeTransfer(msg.sender, amount);
+        emit DesignerRewardClaimed(msg.sender, amount, 0);
+    }
+
+    /// @inheritdoc IRewardPool
+    function pendingDesignerReward(address designer) external view returns (uint256) {
+        return _designerRewards[designer];
     }
 
     /// @inheritdoc IRewardPool

@@ -28,7 +28,6 @@ interface IOracleRequestManager {
         uint256 deadline;
         uint256 disputeWindow;
         ResponseFormat responseFormat;
-        uint256 interval; // 0 = one-time, >0 = periodical (seconds)
         RequestStatus status;
     }
 
@@ -47,15 +46,26 @@ interface IOracleRequestManager {
         uint256 quorumRequired,
         uint256 startTime,
         uint256 deadline,
-        uint256 disputeWindow,
-        uint256 interval
+        uint256 disputeWindow
     ) external returns (uint256 requestId);
 
-    /// @notice Subscribe to request results
-    function subscribe(uint256 requestId) external;
+    /// @notice Subscribe to request results with a callback contract address
+    function subscribe(uint256 requestId, address callbackAddress) external;
 
     /// @notice Unsubscribe from request results
     function unsubscribe(uint256 requestId) external;
+
+    /// @notice Deposit TON credits for subscription fee payment
+    function depositCredits(uint256 requestId, uint256 amount) external;
+
+    /// @notice Withdraw remaining TON credits
+    function withdrawCredits(uint256 requestId, uint256 amount) external;
+
+    /// @notice Get subscriber info
+    function getSubscriberInfo(uint256 requestId, address subscriber)
+        external
+        view
+        returns (address callbackAddress, uint256 creditBalance, uint256 lastChargedAt, bool active);
 
     /// @notice Get subscribers for a request
     function getSubscribers(uint256 requestId) external view returns (address[] memory);
@@ -85,21 +95,6 @@ interface IOracleRequestManager {
     /// @notice Set the liveness monitor contract
     function setLivenessMonitor(address _livenessMonitor) external;
 
-    /// @notice Get the current sequence number (= number of completed cycles) for a request
-    function getSequenceNumber(uint256 requestId) external view returns (uint256);
-
-    /// @notice Get a historical result for a specific cycle
-    function getHistoricalResult(uint256 requestId, uint256 sequenceNumber)
-        external
-        view
-        returns (
-            bytes32 resultHash,
-            bytes memory result,
-            uint256 submitterAgentId,
-            uint256 disputeDeadline,
-            uint256[] memory participantAgentIds
-        );
-
     // Events
     event OracleRequestCreated(
         uint256 indexed requestId,
@@ -119,6 +114,15 @@ interface IOracleRequestManager {
     event ResultFinalized(uint256 indexed requestId, bytes32 resultHash, bytes result);
     event CallbackExecuted(uint256 indexed requestId, address indexed target, bool success);
     event RequestFailed(uint256 indexed requestId, string reason);
-    event Subscribed(uint256 indexed requestId, address indexed subscriber);
+    event Subscribed(uint256 indexed requestId, address indexed subscriber, address callbackAddress);
     event Unsubscribed(uint256 indexed requestId, address indexed subscriber);
+    event CreditsDeposited(uint256 indexed requestId, address indexed subscriber, uint256 amount, uint256 newBalance);
+    event CreditsWithdrawn(uint256 indexed requestId, address indexed subscriber, uint256 amount, uint256 newBalance);
+    event SubscriptionCharged(
+        uint256 indexed requestId, address indexed subscriber, uint256 amount, uint256 daysBilled
+    );
+    event SubscriptionDeactivated(uint256 indexed requestId, address indexed subscriber, string reason);
+    event RewardDistributed(
+        uint256 indexed requestId, uint256 designerAmount, uint256 agentAmount, uint256 totalCollected
+    );
 }

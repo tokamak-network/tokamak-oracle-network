@@ -90,8 +90,6 @@ export default function CreateRequestPage() {
   const [selectedPreset, setSelectedPreset] = useState<number | 'custom'>(600);
   const [customDatetime, setCustomDatetime] = useState('');
   const [disputeWindow, setDisputeWindow] = useState(60);
-  const [oracleType, setOracleType] = useState<'ONE_TIME' | 'PERIODICAL'>('ONE_TIME');
-  const [interval, setIntervalVal] = useState(3600); // default 1h
 
   const activeAgents = Number(stats.activeAgents || 0);
 
@@ -196,7 +194,6 @@ export default function CreateRequestPage() {
       startTime: nowSeconds + startTime,
       deadline: nowSeconds + deadline,
       disputeWindowSeconds: disputeWindow,
-      interval: oracleType === 'PERIODICAL' ? interval : 0,
     });
   };
 
@@ -278,71 +275,6 @@ export default function CreateRequestPage() {
 
         {/* Form */}
         <form onSubmit={handleSubmit} className="space-y-5">
-          {/* Oracle Type Selection */}
-          <div className="glass-card p-5 space-y-4">
-            <label className="input-label flex items-center gap-2">
-              <PlusCircle className="w-3.5 h-3.5 text-brand" />
-              Oracle Type
-            </label>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setOracleType('ONE_TIME')}
-                className={cn(
-                  'flex flex-col items-center px-4 py-3 rounded-lg border transition-all',
-                  oracleType === 'ONE_TIME' ? 'bg-brand/15 border-brand/50 text-brand' : 'bg-slate-800/40 border-slate-700/50 text-slate-400'
-                )}
-              >
-                <span className="text-sm font-bold">One-time</span>
-                <span className="text-[10px]">Executes once at start time</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setOracleType('PERIODICAL')}
-                className={cn(
-                  'flex flex-col items-center px-4 py-3 rounded-lg border transition-all',
-                  oracleType === 'PERIODICAL' ? 'bg-brand/15 border-brand/50 text-brand' : 'bg-slate-800/40 border-slate-700/50 text-slate-400'
-                )}
-              >
-                <span className="text-sm font-bold">Periodical</span>
-                <span className="text-[10px]">Executes every fixed interval</span>
-              </button>
-            </div>
-
-            {oracleType === 'PERIODICAL' && (
-              <div className="pt-2 animate-in fade-in slide-in-from-top-2">
-                <label className="text-[11px] text-slate-500 mb-1.5 block">Execution Interval</label>
-                <div className="grid grid-cols-3 gap-2">
-                  {[300, 600, 1800, 3600, 21600, 86400].map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      onClick={() => setIntervalVal(s)}
-                      className={cn(
-                        'px-3 py-1.5 rounded-md text-[10px] font-semibold border transition-all',
-                        interval === s ? 'bg-brand/20 border-brand/50 text-brand' : 'bg-slate-800 border-slate-700 text-slate-500'
-                      )}
-                    >
-                      {s === 300 ? '5m' : s === 600 ? '10m' : s === 1800 ? '30m' : s === 3600 ? '1h' : s === 21600 ? '6h' : '1d'}
-                    </button>
-                  ))}
-                  <div className="flex-1 min-w-[80px]">
-                    <input
-                      type="number"
-                      value={interval}
-                      onChange={(e) => setIntervalVal(Number(e.target.value))}
-                      className="input-field py-1 px-3 text-xs"
-                      placeholder="Sec"
-                    />
-                  </div>
-                </div>
-                <p className="text-[10px] text-slate-600 mt-2">
-                  Oracle will run every <span className="text-brand font-medium">{formatDuration(interval)}</span>
-                </p>
-              </div>
-            )}
-          </div>
-
           {/* Prompt */}
           <div className="glass-card p-5 space-y-4">
             <label className="input-label flex items-center gap-2">
@@ -508,8 +440,8 @@ export default function CreateRequestPage() {
           <div className="glass-card p-4 border-brand/20 bg-brand/5 flex items-center gap-3">
             <Coins className="w-5 h-5 text-brand" />
             <div className="text-xs">
-              <p className="text-slate-200 font-bold text-sm">생성 비용: 1,000 TON</p>
-              <p className="text-slate-500">오라클 유형 생성 시 1,000 TON의 수수료가 부과됩니다.</p>
+              <p className="text-slate-200 font-bold text-sm">생성 비용: 100 TON</p>
+              <p className="text-slate-500">오라클 유형 생성 시 100 TON의 수수료가 부과됩니다. 이 비용은 트레저리로 전송됩니다.</p>
             </div>
           </div>
 
@@ -530,7 +462,7 @@ export default function CreateRequestPage() {
                   Processing...
                 </>
               ) : !isAllowanceSufficient ? (
-                <>Approve 1,000 TON</>
+                <>Approve 100 TON</>
               ) : (
                 <>
                   <Send className="w-4 h-4" />

@@ -17,7 +17,6 @@ export interface OracleRequest {
   createdAt: bigint;
   deadline: bigint;
   disputeWindow: bigint;
-  interval: bigint;
   status: RequestStatus;
 }
 

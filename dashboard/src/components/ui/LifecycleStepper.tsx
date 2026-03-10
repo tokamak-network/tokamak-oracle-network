@@ -1,7 +1,7 @@
 'use client';
 
 import { cn } from '@/lib/utils';
-import { Check, Clock, AlertTriangle, XCircle, RotateCw } from 'lucide-react';
+import { Check, Clock, AlertTriangle, XCircle } from 'lucide-react';
 
 const steps = [
   { status: 0, label: 'Created', icon: Clock },
@@ -12,64 +12,25 @@ const steps = [
 
 interface LifecycleStepperProps {
   currentStatus: number;
-  /** interval > 0 means this is a periodical (recurring) oracle */
-  interval?: bigint;
-  /** Number of completed cycles */
-  sequenceNumber?: number;
 }
 
 export function LifecycleStepper({
   currentStatus,
-  interval,
-  sequenceNumber = 0,
 }: LifecycleStepperProps) {
   const isFailed = currentStatus === 4;
-  const isPeriodical = interval !== undefined && interval > 0n;
-
-  // For periodical oracles that have completed cycles and are back to Pending,
-  // show the cycling indicator
-  const isRecycled = isPeriodical && sequenceNumber > 0 && currentStatus === 0;
 
   return (
     <div className="space-y-4">
-      {/* Periodical indicator */}
-      {isPeriodical && (
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <RotateCw className={cn(
-              'w-3.5 h-3.5',
-              isRecycled ? 'text-brand animate-spin' : 'text-slate-500',
-            )} style={isRecycled ? { animationDuration: '3s' } : undefined} />
-            <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-              Periodical Oracle
-            </span>
-          </div>
-          {sequenceNumber > 0 && (
-            <span className="text-[11px] font-mono text-brand bg-brand/10 border border-brand/20 px-2 py-0.5 rounded-full">
-              Cycle #{sequenceNumber + 1}
-              <span className="text-slate-500 ml-1">
-                ({sequenceNumber} completed)
-              </span>
-            </span>
-          )}
-        </div>
-      )}
-
       {/* Stepper */}
       <div className="flex items-center w-full">
         {steps.map((step, index) => {
           const isCompleted = step.status < currentStatus;
           const isCurrent = step.status === currentStatus;
 
-          // For recycled periodical: Pending is highlighted as "active/recycled"
-          const isRecycledPending = isRecycled && step.status === 0;
-
           const Icon =
             isFailed && isCurrent
               ? XCircle
-              : isRecycledPending
-                ? RotateCw
-                : step.icon;
+              : step.icon;
 
           return (
             <div
@@ -83,9 +44,7 @@ export function LifecycleStepper({
                     'flex items-center justify-center w-9 h-9 rounded-full border-2 transition-all duration-500',
                     isFailed && isCurrent
                       ? 'border-rose-500 bg-rose-500/20'
-                      : isRecycledPending
-                        ? 'border-brand bg-brand/20 animate-glow'
-                        : isCompleted
+                      : isCompleted
                           ? 'border-emerald-500 bg-emerald-500/20'
                           : isCurrent
                             ? 'border-brand bg-brand/20 animate-glow'
@@ -97,9 +56,7 @@ export function LifecycleStepper({
                       'w-4 h-4',
                       isFailed && isCurrent
                         ? 'text-rose-400'
-                        : isRecycledPending
-                          ? 'text-brand-light'
-                          : isCompleted
+                        : isCompleted
                             ? 'text-emerald-400'
                             : isCurrent
                               ? 'text-brand-light'
@@ -112,9 +69,7 @@ export function LifecycleStepper({
                     'text-[11px] font-medium whitespace-nowrap',
                     isFailed && isCurrent
                       ? 'text-rose-400'
-                      : isRecycledPending
-                        ? 'text-brand-light'
-                        : isCompleted
+                      : isCompleted
                           ? 'text-emerald-400'
                           : isCurrent
                             ? 'text-brand-light'
@@ -123,9 +78,7 @@ export function LifecycleStepper({
                 >
                   {isFailed && isCurrent
                     ? 'Failed'
-                    : isRecycledPending
-                      ? 'Waiting Next Cycle'
-                      : step.label}
+                    : step.label}
                 </span>
               </div>
 
@@ -145,31 +98,6 @@ export function LifecycleStepper({
             </div>
           );
         })}
-
-        {/* Recycling arrow: Finalized → back to Created */}
-        {isPeriodical && (
-          <div className="flex items-center ml-2 mt-[-18px]">
-            <div className="flex flex-col items-center gap-1">
-              <div className={cn(
-                'flex items-center justify-center w-7 h-7 rounded-full border-2 transition-all',
-                isRecycled
-                  ? 'border-brand/60 bg-brand/10'
-                  : 'border-slate-700/40 bg-slate-800/30',
-              )}>
-                <RotateCw className={cn(
-                  'w-3.5 h-3.5',
-                  isRecycled ? 'text-brand' : 'text-slate-600',
-                )} />
-              </div>
-              <span className={cn(
-                'text-[9px] font-medium whitespace-nowrap',
-                isRecycled ? 'text-brand/80' : 'text-slate-600/60',
-              )}>
-                Repeat
-              </span>
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );

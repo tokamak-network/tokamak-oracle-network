@@ -2,6 +2,20 @@
 pragma solidity ^0.8.24;
 
 import "./helpers/TestSetup.sol";
+import "../src/interfaces/ITokamakOracleCallback.sol";
+
+/// @dev Mock callback for integration tests
+contract IntegrationCallbackTarget is ITokamakOracleCallback {
+    uint256 public lastRequestId;
+    bytes public lastResult;
+    uint256 public callCount;
+
+    function tokamakOracleCallback(uint256 requestId, bytes calldata result) external override {
+        lastRequestId = requestId;
+        lastResult = result;
+        callCount++;
+    }
+}
 
 /// @title IntegrationTest — Full oracle lifecycle: request → judgment → dispute → vote → resolve
 contract IntegrationTest is TestSetup {
@@ -129,13 +143,86 @@ contract IntegrationTest is TestSetup {
         assertEq(reporterReward, 10 ether); // 50% of 20 TON
     }
 
+    /// @notice Test E2E: create → subscribe → submit → finalize → reward distribution → claim
+    function test_e2e_subscription_reward_distribution() public {
+        // 1. Create oracle request (100 TON → treasury)
+        uint256 treasuryBefore = rewardPool.pendingTreasuryReward();
+        uint256 requestId = _createTestRequest();
+        assertEq(rewardPool.pendingTreasuryReward() - treasuryBefore, 100 ether);
+
+        // 2. Two subscribers register with callback contracts
+        IntegrationCallbackTarget cb1 = new IntegrationCallbackTarget();
+        IntegrationCallbackTarget cb2 = new IntegrationCallbackTarget();
+        address sub1 = address(0xAA01);
+        address sub2 = address(0xAA02);
+
+        vm.prank(sub1);
+        oracleRequestManager.subscribe(requestId, address(cb1));
+        vm.prank(sub2);
+        oracleRequestManager.subscribe(requestId, address(cb2));
+
+        // 3. Deposit credits
+        ton.mint(sub1, 10 ether);
+        vm.startPrank(sub1);
+        ton.approve(address(oracleRequestManager), 10 ether);
+        oracleRequestManager.depositCredits(requestId, 10 ether);
+        vm.stopPrank();
+
+        ton.mint(sub2, 10 ether);
+        vm.startPrank(sub2);
+        ton.approve(address(oracleRequestManager), 10 ether);
+        oracleRequestManager.depositCredits(requestId, 10 ether);
+        vm.stopPrank();
+
+        // 4. Agents submit result
+        bytes memory result = abi.encode("YES");
+        bytes32 resultHash = JudgmentVerifier.computeResultHash(requestId, result);
+        IOracleRequestManager.Judgment[] memory judgments = _buildJudgments(requestId, resultHash);
+
+        vm.prank(agentA);
+        oracleRequestManager.submitResult(requestId, resultHash, result, judgments);
+
+        // 5. Warp past dispute window
+        vm.warp(block.timestamp + 3601);
+
+        // 6. Finalize
+        oracleRequestManager.finalizeResult(requestId);
+
+        // 7. Verify callbacks
+        assertEq(cb1.callCount(), 1);
+        assertEq(cb2.callCount(), 1);
+        assertEq(keccak256(cb1.lastResult()), keccak256(result));
+
+        // 8. Verify reward distribution (2 subscribers × 1 day = 2 TON)
+        // Designer (address(this)) gets 50% = 1 TON
+        uint256 designerReward = rewardPool.pendingDesignerReward(address(this));
+        assertEq(designerReward, 1 ether);
+
+        // 4 agents split 50% = 1 TON → 0.25 TON each
+        assertEq(rewardPool.pendingReward(agentAId), 0.25 ether);
+        assertEq(rewardPool.pendingReward(agentBId), 0.25 ether);
+        assertEq(rewardPool.pendingReward(agentCId), 0.25 ether);
+        assertEq(rewardPool.pendingReward(agentDId), 0.25 ether);
+
+        // 9. Designer claims reward
+        uint256 designerBalBefore = ton.balanceOf(address(this));
+        rewardPool.claimDesignerReward();
+        assertEq(ton.balanceOf(address(this)) - designerBalBefore, 1 ether);
+
+        // 10. Agent A claims reward
+        uint256 agentABalBefore = ton.balanceOf(agentA);
+        vm.prank(agentA);
+        rewardPool.claim(agentAId);
+        assertEq(ton.balanceOf(agentA) - agentABalBefore, 0.25 ether);
+    }
+
     // --- Helpers ---
 
     function _createTestRequest() internal returns (uint256) {
-        ton.mint(address(this), 1000 ether);
-        ton.approve(address(oracleRequestManager), 1000 ether);
+        ton.mint(address(this), 100 ether);
+        ton.approve(address(oracleRequestManager), 100 ether);
         return oracleRequestManager.createRequest(
-            "ipfs://query", keccak256("test"), IOracleRequestManager.ResponseFormat.YesNo, 4, block.timestamp, block.timestamp + 300, 3600, 0
+            "ipfs://query", keccak256("test"), IOracleRequestManager.ResponseFormat.YesNo, 4, block.timestamp, block.timestamp + 300, 3600
         );
     }
 

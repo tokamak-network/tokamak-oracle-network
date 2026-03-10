@@ -81,13 +81,13 @@ contract BugFixesTest is TestSetup {
     // =========================================================================
 
     function test_revert_createRequestNoAllowance() public {
-        ton.mint(address(this), 1000 ether);
+        ton.mint(address(this), 100 ether);
         // NO approve
         vm.expectRevert(); 
         oracleRequestManager.createRequest(
             "ipfs://query", keccak256("test"),
             IOracleRequestManager.ResponseFormat.YesNo,
-            4, block.timestamp, block.timestamp + 300, 3600, 0
+            4, block.timestamp, block.timestamp + 300, 3600
         );
     }
 
@@ -96,14 +96,14 @@ contract BugFixesTest is TestSetup {
     // =========================================================================
 
     function test_revert_quorumExceedsActiveAgents() public {
-        ton.mint(address(this), 1000 ether);
-        ton.approve(address(oracleRequestManager), 1000 ether);
+        ton.mint(address(this), 100 ether);
+        ton.approve(address(oracleRequestManager), 100 ether);
         vm.expectRevert("quorum exceeds active agents");
         oracleRequestManager.createRequest(
             "ipfs://query", keccak256("test"),
             IOracleRequestManager.ResponseFormat.YesNo,
             100, // only 5 agents active
-            block.timestamp, block.timestamp + 300, 3600, 0
+            block.timestamp, block.timestamp + 300, 3600
         );
     }
 
@@ -112,22 +112,22 @@ contract BugFixesTest is TestSetup {
     // =========================================================================
 
     function _createYesNoRequest() internal returns (uint256) {
-        ton.mint(address(this), 1000 ether);
-        ton.approve(address(oracleRequestManager), 1000 ether);
+        ton.mint(address(this), 100 ether);
+        ton.approve(address(oracleRequestManager), 100 ether);
         return oracleRequestManager.createRequest(
             "ipfs://query", keccak256("test"),
             IOracleRequestManager.ResponseFormat.YesNo,
-            4, block.timestamp, block.timestamp + 300, 3600, 0
+            4, block.timestamp, block.timestamp + 300, 3600
         );
     }
 
     function _createUpDownRequest() internal returns (uint256) {
-        ton.mint(address(this), 1000 ether);
-        ton.approve(address(oracleRequestManager), 1000 ether);
+        ton.mint(address(this), 100 ether);
+        ton.approve(address(oracleRequestManager), 100 ether);
         return oracleRequestManager.createRequest(
             "ipfs://query", keccak256("test"),
             IOracleRequestManager.ResponseFormat.UpDown,
-            4, block.timestamp, block.timestamp + 300, 3600, 0
+            4, block.timestamp, block.timestamp + 300, 3600
         );
     }
 

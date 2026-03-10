@@ -14,7 +14,7 @@ const RESPONSE_FORMAT_MAP: Record<string, number> = {
   UP_DOWN: 1,
 };
 
-const REGISTRATION_FEE = parseEther('1000');
+const REGISTRATION_FEE = parseEther('100');
 
 export function useCreateRequest() {
   const { address } = useAccount();
@@ -47,7 +47,7 @@ export function useCreateRequest() {
 
   const approveTon = () => {
     if (!isBalanceSufficient) {
-      alert('1,000 TON 잔액이 부족합니다. Faucet에서 토큰을 먼저 받으세요.');
+      alert('100 TON 잔액이 부족합니다. Faucet에서 토큰을 먼저 받으세요.');
       return;
     }
     writeContract({
@@ -65,7 +65,6 @@ export function useCreateRequest() {
     startTime: number;
     deadline: number;
     disputeWindowSeconds: number;
-    interval?: number;
   }) => {
     // Ensure prompt is stringified consistently
     let normalizedPrompt = params.prompt;
@@ -93,7 +92,6 @@ export function useCreateRequest() {
         BigInt(params.startTime),
         BigInt(params.deadline),
         BigInt(params.disputeWindowSeconds),
-        BigInt(params.interval || 0),
       ],
     });
   };

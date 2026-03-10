@@ -27,9 +27,22 @@ interface IRewardPool {
     /// @notice Get total pool balance
     function totalPoolBalance() external view returns (uint256 total);
 
+    // --- Designer rewards (address-based) ---
+
+    /// @notice Deposit rewards for an oracle designer (address-based)
+    function depositForDesigner(address designer, uint256 amount, string calldata reason) external;
+
+    /// @notice Claim all pending designer rewards (msg.sender)
+    function claimDesignerReward() external;
+
+    /// @notice Get pending designer reward balance
+    function pendingDesignerReward(address designer) external view returns (uint256);
+
     // Events
     event RewardDeposited(uint256 indexed agentId, uint256 amount, string reason, uint256 newPendingBalance);
     event TreasuryDeposited(uint256 amount, string reason, uint256 newTreasuryBalance);
     event RewardClaimed(uint256 indexed agentId, address indexed to, uint256 amount, uint256 remainingBalance);
     event TreasuryClaimed(address indexed to, uint256 amount, uint256 remainingBalance);
+    event DesignerRewardDeposited(address indexed designer, uint256 amount, string reason, uint256 newBalance);
+    event DesignerRewardClaimed(address indexed designer, uint256 amount, uint256 remainingBalance);
 }

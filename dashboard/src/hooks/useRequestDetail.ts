@@ -4,15 +4,6 @@ import { useMemo } from 'react';
 import { useReadContracts, useAccount } from 'wagmi';
 import { contracts } from '@/config/contracts';
 
-export interface HistoricalResult {
-  sequenceNumber: number;
-  resultHash: string;
-  result: string;
-  submitterAgentId: number;
-  disputeDeadline: bigint;
-  participantAgentIds: number[];
-}
-
 export interface RequestDetailData {
   // Request
   requestId: number;
@@ -24,7 +15,6 @@ export interface RequestDetailData {
   startTime: bigint;
   deadline: bigint;
   disputeWindow: bigint;
-  interval: bigint;
   status: number;
   subscribers: string[];
   isSubscribed: boolean;
@@ -49,9 +39,6 @@ export interface RequestDetailData {
     forChallenger: number;
     totalEligible: number;
   } | null;
-  // Periodical oracle
-  sequenceNumber: number;
-  historicalResults: HistoricalResult[];
 }
 
 export function useRequestDetail(requestId: number) {
@@ -88,18 +75,11 @@ export function useRequestDetail(requestId: number) {
         functionName: 'getSubscribers',
         args: [BigInt(requestId)],
       },
-      {
-        address: contracts.oracleRequestManager.address,
-        abi: contracts.oracleRequestManager.abi,
-        functionName: 'getSequenceNumber',
-        args: [BigInt(requestId)],
-      },
     ],
   });
 
   const disputeId = data?.[3]?.result as bigint | undefined;
   const hasDispute = disputeId !== undefined && disputeId > 0n;
-  const sequenceNumber = Number(data?.[5]?.result ?? 0);
 
   const { data: disputeData } = useReadContracts({
     contracts: hasDispute
@@ -123,24 +103,6 @@ export function useRequestDetail(requestId: number) {
     },
   });
 
-  // Fetch historical results for periodical oracles
-  const historicalContracts = useMemo(() => {
-    if (sequenceNumber <= 0) return [];
-    return Array.from({ length: sequenceNumber }, (_, i) => ({
-      address: contracts.oracleRequestManager.address,
-      abi: contracts.oracleRequestManager.abi,
-      functionName: 'getHistoricalResult' as const,
-      args: [BigInt(requestId), BigInt(i)],
-    }));
-  }, [requestId, sequenceNumber]);
-
-  const { data: histData } = useReadContracts({
-    contracts: historicalContracts,
-    query: {
-      enabled: historicalContracts.length > 0,
-    },
-  });
-
   const detail: RequestDetailData = useMemo(() => {
     const req = data?.[0]?.result as any;
     const submitted = data?.[1]?.result as any;
@@ -153,24 +115,6 @@ export function useRequestDetail(requestId: number) {
       !!address &&
       subscribers.some((s) => s.toLowerCase() === address.toLowerCase());
 
-    // Parse historical results
-    const historicalResults: HistoricalResult[] = [];
-    if (histData) {
-      for (let i = 0; i < histData.length; i++) {
-        const hr = histData[i]?.result as any;
-        if (hr) {
-          historicalResults.push({
-            sequenceNumber: i,
-            resultHash: hr[0] || '',
-            result: hr[1] || '',
-            submitterAgentId: Number(hr[2] || 0),
-            disputeDeadline: hr[3] || 0n,
-            participantAgentIds: (hr[4] as bigint[] || []).map(Number),
-          });
-        }
-      }
-    }
-
     return {
       requestId,
       requester: req?.requester || '',
@@ -181,7 +125,6 @@ export function useRequestDetail(requestId: number) {
       startTime: req?.startTime || 0n,
       deadline: req?.deadline || 0n,
       disputeWindow: req?.disputeWindow || 0n,
-      interval: req?.interval || 0n,
       status: Number(req?.status ?? 0),
       subscribers,
       isSubscribed,
@@ -207,10 +150,8 @@ export function useRequestDetail(requestId: number) {
             totalEligible: Number(tally[2] || 0),
           }
         : null,
-      sequenceNumber,
-      historicalResults,
     };
-  }, [data, disputeData, histData, requestId, disputeId, address, sequenceNumber]);
+  }, [data, disputeData, requestId, disputeId, address]);
 
   return { detail, isLoading, error };
 }

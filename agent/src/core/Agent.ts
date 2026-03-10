@@ -207,17 +207,17 @@ export class Agent {
         'Request scheduled for future execution. Waiting...',
       );
       setTimeout(() => {
-        this.executeTask(requestId, queryURI, quorumRequired, startTime).catch((err) => {
+        this.executeTask(requestId, queryURI, quorumRequired).catch((err) => {
           logger.error({ err, requestId: Number(requestId) }, 'Scheduled task execution failed');
         });
       }, delay * 1000);
     } else {
-      await this.executeTask(requestId, queryURI, quorumRequired, startTime);
+      await this.executeTask(requestId, queryURI, quorumRequired);
     }
   }
 
-  private async executeTask(requestId: bigint, queryURI: string, quorumRequired: number, startTime: number): Promise<void> {
-    logger.info({ requestId: Number(requestId), queryURI, quorumRequired, startTime }, 'Executing oracle request');
+  private async executeTask(requestId: bigint, queryURI: string, quorumRequired: number): Promise<void> {
+    logger.info({ requestId: Number(requestId), queryURI, quorumRequired }, 'Executing oracle request');
 
     // Fetch query document
     const queryDocument = await this.fetchQueryDocument(queryURI);
@@ -232,7 +232,6 @@ export class Agent {
       const { result, resultBytes, resultHash, signature } = await this.judgmentEngine.executeJudgment(
         requestId,
         queryDocument,
-        startTime, // Pass startTime to engine
       );
 
       // Track for quorum checking

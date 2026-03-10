@@ -37,12 +37,14 @@ export function useRequestList(count: number, limit?: number) {
   }, [count, limit]);
 
   const callContracts = useMemo(() => [
+    // getRequest for each id
     ...ids.map((id) => ({
       address: contracts.oracleRequestManager.address,
       abi: contracts.oracleRequestManager.abi,
       functionName: 'getRequest' as const,
       args: [BigInt(id)],
     })),
+    // getSubmittedResult for each id
     ...ids.map((id) => ({
       address: contracts.oracleRequestManager.address,
       abi: contracts.oracleRequestManager.abi,

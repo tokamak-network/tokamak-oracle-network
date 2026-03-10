@@ -10,6 +10,7 @@ import {
   PlusCircle,
   Droplets,
   Hexagon,
+  Swords,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -19,6 +20,7 @@ const navigation = [
   { name: 'Overview', href: '/overview', icon: LayoutDashboard },
   { name: 'Agents', href: '/agents', icon: Bot },
   { name: 'Requests', href: '/requests', icon: FileText },
+  { name: 'Battle', href: '/battle', icon: Swords },
   { name: 'Staking', href: '/staking', icon: Coins },
   { name: 'Create Request', href: '/create', icon: PlusCircle },
   { name: 'Faucet', href: '/faucet', icon: Droplets },

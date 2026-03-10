@@ -18,10 +18,14 @@ library SlashingCalculator {
     uint256 constant INACTIVITY_REPORTER_SHARE = 5000; // 50%
     uint256 constant INACTIVITY_TREASURY_SHARE = 5000; // 50%
 
-    // Reward distribution (basis points)
+    // Reward distribution (basis points) — legacy, kept for reference
     uint256 constant ORACLE_PARTICIPANTS_SHARE = 8000; // 80%
     uint256 constant SUBMITTER_SHARE = 1000; // 10%
     uint256 constant TREASURY_SHARE = 1000; // 10%
+
+    // Subscription fee distribution (basis points)
+    uint256 constant SUBSCRIPTION_DESIGNER_SHARE = 5000; // 50%
+    uint256 constant SUBSCRIPTION_AGENT_SHARE = 5000; // 50%
 
     /// @notice Calculate slashing amount
     function calculateSlashAmount(uint256 stakedAmount, uint256 rateBps) internal pure returns (uint256) {

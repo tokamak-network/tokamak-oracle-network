@@ -4,6 +4,7 @@ pragma solidity ^0.8.24;
 import "forge-std/Test.sol";
 import "../src/core/OracleRequestManager.sol";
 import "../src/core/StakingManager.sol";
+import "../src/core/RewardPool.sol";
 import "../src/erc8004/IdentityRegistry.sol";
 import "../src/mocks/MockTON.sol";
 
@@ -11,20 +12,24 @@ contract CreateRequestTest is Test {
     OracleRequestManager oracleRequestManager;
     StakingManager stakingManager;
     IdentityRegistry identityRegistry;
+    RewardPool rewardPool;
     MockTON ton;
 
     address user = address(0x123);
-    uint256 REGISTRATION_FEE = 1000 * 10**18;
+    uint256 REGISTRATION_FEE = 100 * 10**18;
 
     function setUp() public {
         ton = new MockTON();
         identityRegistry = new IdentityRegistry();
+        rewardPool = new RewardPool(address(ton), address(identityRegistry));
         stakingManager = new StakingManager(address(ton), address(identityRegistry));
         oracleRequestManager = new OracleRequestManager(
             address(stakingManager),
             address(identityRegistry),
-            address(ton)
+            address(ton),
+            address(rewardPool)
         );
+        rewardPool.setAuthorizedDepositor(address(oracleRequestManager), true);
 
         // 에이전트 등록 및 스테이킹 (쿼럼 조건을 맞추기 위함)
         for (uint256 i = 1; i <= 5; i++) {
@@ -55,15 +60,16 @@ contract CreateRequestTest is Test {
             4,
             block.timestamp + 300,
             block.timestamp + 600,
-            60,
-            0 // interval
+            60
         );
 
         vm.stopPrank();
 
         // 검증
         assertEq(requestId, 0);
-        assertEq(ton.balanceOf(address(oracleRequestManager)), REGISTRATION_FEE);
+        // Fee goes to treasury via RewardPool, not stays in OracleRequestManager
+        assertEq(ton.balanceOf(address(oracleRequestManager)), 0);
+        assertEq(rewardPool.pendingTreasuryReward(), REGISTRATION_FEE);
         assertEq(oracleRequestManager.totalRequests(), 1);
         
         IOracleRequestManager.OracleRequest memory req = oracleRequestManager.getRequest(0);

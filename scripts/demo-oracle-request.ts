@@ -47,12 +47,12 @@ async function main() {
   console.log('');
 
   // 1. Mint & Approve TON
-  console.log('  1. Minting & Approving 1000 TON...');
+  console.log('  1. Minting & Approving 100 TON...');
   const mintHash = await walletClient.writeContract({
     address: MOCK_TON,
     abi: MockTONABI,
     functionName: 'mint',
-    args: [account.address, parseEther('1000')],
+    args: [account.address, parseEther('100')],
   });
   await publicClient.waitForTransactionReceipt({ hash: mintHash });
 
@@ -60,7 +60,7 @@ async function main() {
     address: MOCK_TON,
     abi: MockTONABI,
     functionName: 'approve',
-    args: [ORACLE_REQUEST_MANAGER, parseEther('1000')],
+    args: [ORACLE_REQUEST_MANAGER, parseEther('100')],
   });
   await publicClient.waitForTransactionReceipt({ hash: approveHash });
 
@@ -70,7 +70,7 @@ async function main() {
     address: ORACLE_REQUEST_MANAGER,
     abi: OracleRequestManagerABI,
     functionName: 'createRequest',
-    args: [queryURI, queryHash, responseFormat, quorumRequired, startTime, deadline, disputeWindow, 0n], // interval=0
+    args: [queryURI, queryHash, responseFormat, quorumRequired, startTime, deadline, disputeWindow],
   } as any);
 
   const receipt = await publicClient.waitForTransactionReceipt({ hash });

@@ -1,46 +1,109 @@
 'use client';
 
-import { useMemo } from 'react';
-import { TrendingUp, ExternalLink } from 'lucide-react';
+import { useMemo, useEffect, useState } from 'react';
+import { TrendingUp, TrendingDown, ExternalLink, Loader2, BarChart3, ArrowRight } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { CANDLE_UNIT_LABELS, type CandleUnit, fetchUpbitTicker } from '@/lib/upbit';
 
 interface UpbitEvidenceChartProps {
   queryURI: string;
+  /** Current result string (e.g. "UP" or "DOWN"). Shown when available. */
+  currentResult?: string;
 }
 
-export function UpbitEvidenceChart({ queryURI }: UpbitEvidenceChartProps) {
-  const config = useMemo(() => {
+interface PresetConfig {
+  market: string;
+  symbol: string;
+  unit: number;
+  targetPrice: number;
+  targetTime?: string;
+  usePreviousCloseAsTarget?: boolean;
+}
+
+export function UpbitEvidenceChart({ queryURI, currentResult }: UpbitEvidenceChartProps) {
+  const config = useMemo<PresetConfig | null>(() => {
     try {
-      // Check if it's a JSON string
-      if (queryURI.startsWith('{')) {
-        const parsed = JSON.parse(queryURI);
-        if (parsed.type === 'UPBIT_CANDLE' && parsed.market) {
-          return {
-            market: parsed.market,
-            symbol: parsed.market.replace('KRW-', ''),
-            targetPrice: parsed.targetPrice,
-            unit: parsed.unit
-          };
-        }
+      if (!queryURI.startsWith('{')) return null;
+      const parsed = JSON.parse(queryURI);
+      if (parsed?.preset === 'upbit-candle' && parsed.market) {
+        return {
+          market: parsed.market,
+          symbol: parsed.market.replace('KRW-', ''),
+          unit: parsed.unit,
+          targetPrice: parsed.targetPrice ?? 0,
+          targetTime: parsed.targetTime,
+          usePreviousCloseAsTarget: parsed.usePreviousCloseAsTarget ?? false,
+        };
       }
       return null;
-    } catch (e) {
+    } catch {
       return null;
     }
   }, [queryURI]);
 
+  // Fetch current ticker for live price display
+  const [ticker, setTicker] = useState<{ trade_price: number } | null>(null);
+  const [tickerLoading, setTickerLoading] = useState(false);
+
+  useEffect(() => {
+    if (!config) return;
+    setTickerLoading(true);
+    fetchUpbitTicker(config.market)
+      .then((data) => {
+        if (data && data.length > 0) setTicker(data[0]);
+      })
+      .catch(() => {})
+      .finally(() => setTickerLoading(false));
+
+    // Refresh every 10s
+    const interval = setInterval(() => {
+      fetchUpbitTicker(config.market)
+        .then((data) => {
+          if (data && data.length > 0) setTicker(data[0]);
+        })
+        .catch(() => {});
+    }, 10_000);
+
+    return () => clearInterval(interval);
+  }, [config?.market]);
+
   if (!config) return null;
 
-  // TradingView symbol format: UPBIT:BTCKRW
   const tvSymbol = `UPBIT:${config.symbol}KRW`;
+  const unitLabel = CANDLE_UNIT_LABELS[config.unit as CandleUnit] || `${config.unit}분봉`;
+
+  const hasFixedTarget = !config.usePreviousCloseAsTarget && config.targetPrice > 0;
+  const isDynamic = config.usePreviousCloseAsTarget;
+
+  // Determine target time display
+  let targetTimeDisplay = '';
+  if (config.targetTime) {
+    try {
+      const d = new Date(config.targetTime);
+      targetTimeDisplay = d.toLocaleString('ko-KR', {
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      });
+    } catch {}
+  }
 
   return (
     <div className="glass-card overflow-hidden">
+      {/* Header */}
       <div className="px-4 py-3 border-b border-slate-800/50 flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <TrendingUp className="w-4 h-4 text-emerald-400" />
-          <h3 className="text-sm font-semibold text-slate-200">Market Evidence: {config.market}</h3>
+          <BarChart3 className="w-4 h-4 text-amber-400" />
+          <h3 className="text-sm font-semibold text-slate-200">
+            Upbit Candle Preset: {config.market}
+          </h3>
+          <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800/60 text-slate-400 font-mono">
+            {unitLabel}
+          </span>
         </div>
-        <a 
+        <a
           href={`https://upbit.com/exchange?code=CRIX.UPBIT.${config.market}`}
           target="_blank"
           rel="noopener noreferrer"
@@ -49,25 +112,117 @@ export function UpbitEvidenceChart({ queryURI }: UpbitEvidenceChartProps) {
           View on Upbit <ExternalLink className="w-2.5 h-2.5" />
         </a>
       </div>
-      
+
+      {/* Chart */}
       <div className="h-[300px] w-full bg-slate-900/50 relative">
         <iframe
           src={`https://s.tradingview.com/widgetembed/?frameElementId=tradingview_762e1&symbol=${tvSymbol}&interval=${config.unit}&hidesidetoolbar=1&hidetoptoolbar=1&symboledit=1&saveimage=1&toolbarbg=f1f3f6&studies=%5B%5D&theme=dark&style=1&timezone=Asia%2FSeoul&withdateranges=1&studies_overrides=%7B%7D&overrides=%7B%7D&enabled_features=%5B%5D&disabled_features=%5B%5D&locale=kr&utm_source=localhost&utm_medium=widget&utm_campaign=chart&utm_term=${tvSymbol}`}
           style={{ width: '100%', height: '100%', border: 'none' }}
         />
-        
-        {/* Target Price Overlay (Simulated) */}
-        <div className="absolute top-4 right-4 z-10 px-3 py-1.5 rounded bg-slate-900/90 border border-slate-700/50 shadow-xl backdrop-blur-sm">
-          <p className="text-[10px] text-slate-500 font-medium uppercase tracking-tight">Oracle Target Price</p>
-          <p className="text-sm font-bold text-brand-light tabular-nums">
-            ₩{config.targetPrice.toLocaleString('ko-KR')}
-          </p>
+
+        {/* Live Price + Target Overlay */}
+        <div className="absolute top-3 right-3 z-10 space-y-2">
+          {/* Current price */}
+          {ticker && (
+            <div className="px-3 py-1.5 rounded bg-slate-900/90 border border-slate-700/50 shadow-xl backdrop-blur-sm">
+              <p className="text-[10px] text-slate-500 font-medium uppercase tracking-tight">
+                Current Price
+              </p>
+              <p className="text-sm font-bold text-slate-200 tabular-nums">
+                ₩{ticker.trade_price.toLocaleString('ko-KR')}
+              </p>
+            </div>
+          )}
+          {tickerLoading && !ticker && (
+            <div className="px-3 py-1.5 rounded bg-slate-900/90 border border-slate-700/50 shadow-xl backdrop-blur-sm flex items-center gap-1.5">
+              <Loader2 className="w-3 h-3 animate-spin text-slate-500" />
+              <span className="text-[10px] text-slate-500">Loading...</span>
+            </div>
+          )}
+
+          {/* Fixed target price */}
+          {hasFixedTarget && (
+            <div className="px-3 py-1.5 rounded bg-slate-900/90 border border-brand/30 shadow-xl backdrop-blur-sm">
+              <p className="text-[10px] text-slate-500 font-medium uppercase tracking-tight">
+                Target Price
+              </p>
+              <p className="text-sm font-bold text-brand-light tabular-nums">
+                ₩{config.targetPrice.toLocaleString('ko-KR')}
+              </p>
+            </div>
+          )}
         </div>
       </div>
-      
-      <div className="px-4 py-3 bg-slate-900/30 text-[11px] text-slate-400 leading-relaxed">
-        Agents fetch <span className="text-slate-200 font-medium">{config.unit}m candle</span> data at the specified timestamp. 
-        If the close price is <span className="text-emerald-400">≥ ₩{config.targetPrice.toLocaleString()}</span>, the result is <span className="text-emerald-400 font-bold">UP</span>.
+
+      {/* Info Footer */}
+      <div className="px-4 py-3 bg-slate-900/30 space-y-2">
+        {/* Comparison method explanation */}
+        <div className="text-[11px] text-slate-400 leading-relaxed">
+          {isDynamic ? (
+            <>
+              에이전트가{' '}
+              <span className="text-slate-200 font-medium">{unitLabel}</span> 캔들
+              마감 후 종가를{' '}
+              <span className="text-brand font-semibold">직전 캔들 종가</span>와
+              비교합니다.
+              <span className="text-emerald-400 font-semibold"> ≥</span>이면{' '}
+              <span className="text-emerald-400 font-bold">UP</span>,{' '}
+              <span className="text-rose-400 font-semibold">&lt;</span>이면{' '}
+              <span className="text-rose-400 font-bold">DOWN</span>으로 판정합니다.
+            </>
+          ) : hasFixedTarget ? (
+            <>
+              에이전트가{' '}
+              <span className="text-slate-200 font-medium">{unitLabel}</span> 캔들
+              종가를 조회합니다. 종가가{' '}
+              <span className="text-emerald-400">
+                ≥ ₩{config.targetPrice.toLocaleString()}
+              </span>
+              이면{' '}
+              <span className="text-emerald-400 font-bold">UP</span>, 미만이면{' '}
+              <span className="text-rose-400 font-bold">DOWN</span>으로
+              판정합니다.
+            </>
+          ) : (
+            <>
+              에이전트가{' '}
+              <span className="text-slate-200 font-medium">{unitLabel}</span> 캔들
+              데이터를 기반으로 판정합니다.
+            </>
+          )}
+        </div>
+
+        {/* Target time */}
+        {targetTimeDisplay && (
+          <div className="flex items-center gap-2 text-[10px] text-slate-500">
+            <span>기준 시각:</span>
+            <span className="font-mono text-slate-400">{targetTimeDisplay}</span>
+          </div>
+        )}
+
+        {/* Current result */}
+        {currentResult && (
+          <div className="flex items-center gap-2 pt-1 border-t border-slate-800/40">
+            <span className="text-[10px] text-slate-500 uppercase tracking-tight">
+              Result:
+            </span>
+            <span
+              className={cn(
+                'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-bold',
+                currentResult === 'UP' || currentResult === 'YES'
+                  ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                  : 'bg-rose-500/10 text-rose-400 border border-rose-500/20',
+              )}
+            >
+              {currentResult === 'UP' || currentResult === 'YES' ? (
+                <TrendingUp className="w-3 h-3" />
+              ) : (
+                <TrendingDown className="w-3 h-3" />
+              )}
+              {currentResult}
+            </span>
+          </div>
+        )}
       </div>
     </div>
   );

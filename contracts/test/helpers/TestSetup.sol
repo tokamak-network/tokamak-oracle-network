@@ -54,7 +54,7 @@ abstract contract TestSetup is Test {
         identityRegistry = new IdentityRegistry();
         rewardPool = new RewardPool(address(ton), address(identityRegistry));
         stakingManager = new StakingManager(address(ton), address(identityRegistry));
-        oracleRequestManager = new OracleRequestManager(address(stakingManager), address(identityRegistry), address(ton));
+        oracleRequestManager = new OracleRequestManager(address(stakingManager), address(identityRegistry), address(ton), address(rewardPool));
         disputeResolution = new DisputeResolution(
             address(ton), address(stakingManager), address(identityRegistry), address(rewardPool), address(oracleRequestManager)
         );
@@ -66,6 +66,7 @@ abstract contract TestSetup is Test {
         oracleRequestManager.setDisputeResolution(address(disputeResolution));
         stakingManager.setAuthorizedSlasher(address(disputeResolution), true);
         stakingManager.setAuthorizedSlasher(address(livenessMonitor), true);
+        rewardPool.setAuthorizedDepositor(address(oracleRequestManager), true);
         rewardPool.setAuthorizedDepositor(address(disputeResolution), true);
         rewardPool.setAuthorizedDepositor(address(livenessMonitor), true);
         livenessMonitor.setAuthorizedCaller(address(oracleRequestManager), true);

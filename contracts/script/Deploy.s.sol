@@ -11,6 +11,7 @@ import "../src/core/DisputeResolution.sol";
 import "../src/core/LivenessMonitor.sol";
 import "../src/core/RewardPool.sol";
 import "../src/TokamakOracleNetwork.sol";
+import "../src/core/OracleBattle.sol";
 
 /// @title Deploy — Deploy all Tokamak Oracle Network contracts
 contract Deploy is Script {
@@ -38,11 +39,20 @@ contract Deploy is Script {
         OracleRequestManager oracleRequestManager = new OracleRequestManager(
             address(stakingManager),
             address(identityRegistry),
-            address(ton)
+            address(ton),
+            address(rewardPool)
         );
         console.log("OracleRequestManager:", address(oracleRequestManager));
 
-        // 6. Deploy DisputeResolution
+        // 6. Deploy OracleBattle
+        OracleBattle oracleBattle = new OracleBattle(
+            address(ton),
+            address(oracleRequestManager),
+            address(rewardPool)
+        );
+        console.log("OracleBattle:", address(oracleBattle));
+
+        // 7. Deploy DisputeResolution
         DisputeResolution disputeResolution = new DisputeResolution(
             address(ton),
             address(stakingManager),
@@ -52,7 +62,7 @@ contract Deploy is Script {
         );
         console.log("DisputeResolution:", address(disputeResolution));
 
-        // 7. Deploy LivenessMonitor
+        // 8. Deploy LivenessMonitor
         LivenessMonitor livenessMonitor = new LivenessMonitor(
             address(ton),
             address(stakingManager),
@@ -61,7 +71,7 @@ contract Deploy is Script {
         );
         console.log("LivenessMonitor:", address(livenessMonitor));
 
-        // 8. Deploy TokamakOracleNetwork (router)
+        // 9. Deploy TokamakOracleNetwork (router)
         TokamakOracleNetwork network = new TokamakOracleNetwork(
             address(identityRegistry),
             address(stakingManager),
@@ -72,7 +82,7 @@ contract Deploy is Script {
         );
         console.log("TokamakOracleNetwork:", address(network));
 
-        // 9. Deploy MockCallbackReceiver (local testing)
+        // 10. Deploy MockCallbackReceiver (local testing)
         MockCallbackReceiver mockCallbackReceiver = new MockCallbackReceiver();
         console.log("MockCallbackReceiver:", address(mockCallbackReceiver));
 

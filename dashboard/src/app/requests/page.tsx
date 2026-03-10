@@ -78,109 +78,111 @@ export default function RequestsPage() {
             {isLoading ? (
               Array.from({ length: 3 }).map((_, i) => (
                 <tr key={i} className="animate-pulse">
-                  <td colSpan={9} className="px-5 py-4">
+                  <td colSpan={10} className="px-5 py-4">
                     <div className="w-full h-4 rounded bg-slate-800/60" />
                   </td>
                 </tr>
               ))
             ) : sorted.length === 0 ? (
               <tr>
-                <td colSpan={9} className="px-5 py-12 text-center">
+                <td colSpan={10} className="px-5 py-12 text-center">
                   <FileText className="w-8 h-8 text-slate-700 mx-auto mb-2" />
                   <p className="text-sm text-slate-500">No requests found</p>
                 </td>
               </tr>
             ) : (
-              sorted.map((req) => (
-                <tr
-                  key={req.requestId}
-                  className="hover:bg-slate-800/20 transition-colors group"
-                >
-                  <td className="px-5 py-3.5">
-                    <span className="text-xs font-mono text-brand font-semibold tabular-nums">
-                      #{req.requestId}
-                    </span>
-                  </td>
-                  <td className="px-5 py-3.5 max-w-[300px]">
-                    {(() => {
-                      const summary = summarizeQuery(req.queryURI);
-                      return (
-                        <div className="flex items-center gap-2 min-w-0">
-                          {summary.type === 'upbit-candle' ? (
-                            <BarChart3 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                          ) : (
-                            <MessageSquare className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                          )}
-                          <p className="text-sm text-slate-300 truncate">
-                            {summary.label}
-                          </p>
-                        </div>
-                      );
-                    })()}
-                  </td>
-                  <td className="px-5 py-3.5">
-                    <span className="text-xs font-mono text-slate-400">
-                      {shortenAddress(req.requester)}
-                    </span>
-                  </td>
-                  <td className="px-5 py-3.5">
-                    <span className="text-xs text-slate-300 font-medium tabular-nums">
-                      {req.quorumRequired}
-                    </span>
-                  </td>
-                  <td className="px-5 py-3.5">
-                    <StatusBadge status={req.status} pulse={req.status < 3} />
-                  </td>
-                  <td className="px-5 py-3.5 max-w-[200px]">
-                    {req.status >= 1 && req.result ? (
-                      (() => {
-                        const decoded = decodeResultBytes(req.result);
-                        if (!decoded) return <span className="text-xs text-slate-600">—</span>;
+              sorted.map((req) => {
+                return (
+                  <tr
+                    key={req.requestId}
+                    className="hover:bg-slate-800/20 transition-colors group"
+                  >
+                    <td className="px-5 py-3.5">
+                      <span className="text-xs font-mono text-brand font-semibold tabular-nums">
+                        #{req.requestId}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5 max-w-[260px]">
+                      {(() => {
+                        const summary = summarizeQuery(req.queryURI);
                         return (
-                          <div className="flex items-start gap-1.5 min-w-0">
-                            <CheckCircle2 className="w-3 h-3 text-emerald-500 shrink-0 mt-0.5" />
-                            <p className="text-xs text-emerald-300/90 truncate font-medium" title={decoded}>
-                              {decoded.length > 40 ? decoded.slice(0, 40) + '…' : decoded}
+                          <div className="flex items-center gap-2 min-w-0">
+                            {summary.type === 'upbit-candle' ? (
+                              <BarChart3 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                            ) : (
+                              <MessageSquare className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                            )}
+                            <p className="text-sm text-slate-300 truncate">
+                              {summary.label}
                             </p>
                           </div>
                         );
-                      })()
-                    ) : (
-                      <span className="text-xs text-slate-600">—</span>
-                    )}
-                  </td>
-                  <td className="px-5 py-3.5">
-                    {req.status === 0 ? (
-                      <div className="space-y-1">
-                        {Number(req.startTime) > Date.now() / 1000 ? (
-                          <div className="flex flex-col">
-                            <span className="text-[10px] text-slate-500 uppercase tracking-tight">Starts in</span>
-                            <CountdownTimer deadline={req.startTime} compact />
-                          </div>
-                        ) : (
-                          <div className="flex flex-col">
-                            <span className="text-[10px] text-slate-500 uppercase tracking-tight">Ends in</span>
-                            <CountdownTimer deadline={req.deadline} compact />
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      <span className="text-xs text-slate-500">{timeAgo(req.deadline)}</span>
-                    )}
-                  </td>
-                  <td className="px-5 py-3.5">
-                    <span className="text-xs text-slate-500">{timeAgo(req.createdAt)}</span>
-                  </td>
-                  <td className="px-5 py-3.5">
-                    <Link
-                      href={`/requests/${req.requestId}`}
-                      className="opacity-0 group-hover:opacity-100 transition-opacity"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5 text-slate-500 hover:text-brand" />
-                    </Link>
-                  </td>
-                </tr>
-              ))
+                      })()}
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <span className="text-xs font-mono text-slate-400">
+                        {shortenAddress(req.requester)}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <span className="text-xs text-slate-300 font-medium tabular-nums">
+                        {req.quorumRequired}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <StatusBadge status={req.status} pulse={req.status < 3} />
+                    </td>
+                    <td className="px-5 py-3.5 max-w-[200px]">
+                      {req.status >= 1 && req.result ? (
+                        (() => {
+                          const decoded = decodeResultBytes(req.result);
+                          if (!decoded) return <span className="text-xs text-slate-600">—</span>;
+                          return (
+                            <div className="flex items-start gap-1.5 min-w-0">
+                              <CheckCircle2 className="w-3 h-3 text-emerald-500 shrink-0 mt-0.5" />
+                              <p className="text-xs text-emerald-300/90 truncate font-medium" title={decoded}>
+                                {decoded.length > 40 ? decoded.slice(0, 40) + '…' : decoded}
+                              </p>
+                            </div>
+                          );
+                        })()
+                      ) : (
+                        <span className="text-xs text-slate-600">—</span>
+                      )}
+                    </td>
+                    <td className="px-5 py-3.5">
+                      {req.status === 0 ? (
+                        <div className="space-y-1">
+                          {Number(req.startTime) > Date.now() / 1000 ? (
+                            <div className="flex flex-col">
+                              <span className="text-[10px] text-slate-500 uppercase tracking-tight">Starts in</span>
+                              <CountdownTimer deadline={req.startTime} compact />
+                            </div>
+                          ) : (
+                            <div className="flex flex-col">
+                              <span className="text-[10px] text-slate-500 uppercase tracking-tight">Ends in</span>
+                              <CountdownTimer deadline={req.deadline} compact />
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-xs text-slate-500">{timeAgo(req.deadline)}</span>
+                      )}
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <span className="text-xs text-slate-500">{timeAgo(req.createdAt)}</span>
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <Link
+                        href={`/requests/${req.requestId}`}
+                        className="opacity-0 group-hover:opacity-100 transition-opacity"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5 text-slate-500 hover:text-brand" />
+                      </Link>
+                    </td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>
