@@ -36,25 +36,25 @@ export default function StakingPage() {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           label="Total Staked"
-          value={`${formatTON(totalStaked)} TON`}
+          value={`${formatTON(totalStaked)} TOKAMAK`}
           icon={Coins}
           color="brand"
         />
         <StatCard
           label="Total Slashed"
-          value={`${formatTON(totalSlashed)} TON`}
+          value={`${formatTON(totalSlashed)} TOKAMAK`}
           icon={TrendingDown}
           color="rose"
         />
         <StatCard
           label="Pending Rewards"
-          value={`${formatTON(totalRewards)} TON`}
+          value={`${formatTON(totalRewards)} TOKAMAK`}
           icon={TrendingUp}
           color="emerald"
         />
         <StatCard
           label="Reward Pool"
-          value={`${formatTON(stats.totalPoolBalance)} TON`}
+          value={`${formatTON(stats.totalPoolBalance)} TOKAMAK`}
           icon={Shield}
           color="cyan"
         />

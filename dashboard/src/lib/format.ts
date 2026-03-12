@@ -15,12 +15,13 @@ export function formatTON(wei: bigint | undefined, decimals = 1): string {
 export function formatTimestamp(ts: bigint | number | undefined): string {
   if (!ts) return '—';
   const date = new Date(Number(ts) * 1000);
-  return date.toLocaleString('ko-KR', {
+  return date.toLocaleString('en-US', {
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
+    hour12: false,
   });
 }
 
@@ -101,7 +102,7 @@ export interface QuerySummary {
 /**
  * Parse a queryURI and return a human-readable summary.
  *
- * - Upbit preset JSON → "KRW-BTC · 5분봉 · 03/08 21:35"
+ * - Upbit preset JSON → "KRW-BTC · 5m candle · 03/08 21:35"
  * - Plain text prompt  → first N characters truncated
  */
 export function summarizeQuery(queryURI: string, maxLen = 60): QuerySummary {
@@ -109,11 +110,11 @@ export function summarizeQuery(queryURI: string, maxLen = 60): QuerySummary {
     const parsed = JSON.parse(queryURI);
     if (parsed && parsed.preset === 'upbit-candle') {
       const market: string = parsed.market || '?';
-      const unit = CANDLE_UNIT_LABELS[parsed.unit as CandleUnit] || `${parsed.unit}분봉`;
+      const unit = CANDLE_UNIT_LABELS[parsed.unit as CandleUnit] || `${parsed.unit}m candle`;
       let timeStr = '';
       if (parsed.targetTime) {
         const d = new Date(parsed.targetTime);
-        timeStr = d.toLocaleString('ko-KR', {
+        timeStr = d.toLocaleString('en-US', {
           month: '2-digit',
           day: '2-digit',
           hour: '2-digit',

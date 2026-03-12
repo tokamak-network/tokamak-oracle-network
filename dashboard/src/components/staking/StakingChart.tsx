@@ -54,7 +54,7 @@ export function StakingChart({ agents }: StakingChartProps) {
                 color: '#e2e8f0',
               }}
               formatter={(value: number, name: string) => [
-                `${value.toLocaleString()} TON`,
+                `${value.toLocaleString()} TOKAMAK`,
                 name === 'staked' ? 'Staked' : 'Slashed',
               ]}
             />

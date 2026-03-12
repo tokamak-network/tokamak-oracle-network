@@ -7,6 +7,7 @@ import LivenessMonitorABI from './abi/LivenessMonitor.json';
 import RewardPoolABI from './abi/RewardPool.json';
 import MockTONABI from './abi/MockTON.json';
 import MockCallbackReceiverABI from './abi/MockCallbackReceiver.json';
+import OracleBattleABI from './abi/OracleBattle.json';
 
 export const contracts = {
   identityRegistry: {
@@ -40,5 +41,9 @@ export const contracts = {
   mockCallbackReceiver: {
     address: (process.env.NEXT_PUBLIC_MOCK_CALLBACK_RECEIVER || '0x') as `0x${string}`,
     abi: MockCallbackReceiverABI as unknown as Abi,
+  },
+  oracleBattle: {
+    address: (process.env.NEXT_PUBLIC_ORACLE_BATTLE || '0x') as `0x${string}`,
+    abi: OracleBattleABI as unknown as Abi,
   },
 } as const;

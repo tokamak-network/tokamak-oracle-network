@@ -41,12 +41,12 @@ export function GameShareWidget({ game, className }: GameShareWidgetProps) {
 
   // Quick social shares
   const shareToTwitter = () => {
-    const text = encodeURIComponent(`🎯 Oracle Battle 참여하세요!\n\n"${game.prompt}"\n\n💰 ${Number(game.betAmount) / 1e18} TON\n#OracleBattle #Tokamak\n\n${gameURL}`);
+    const text = encodeURIComponent(`🎯 Join Oracle Battle!\n\n"${game.prompt}"\n\n💰 ${Number(game.betAmount) / 1e18} TOKAMAK\n#OracleBattle #Tokamak\n\n${gameURL}`);
     window.open(`https://twitter.com/intent/tweet?text=${text}`, '_blank');
   };
 
   const shareToTelegram = () => {
-    const text = encodeURIComponent(`🎯 Oracle Battle: ${game.prompt}\n\n💰 베팅: ${Number(game.betAmount) / 1e18} TON\n🔗 ${gameURL}`);
+    const text = encodeURIComponent(`🎯 Oracle Battle: ${game.prompt}\n\n💰 Bet: ${Number(game.betAmount) / 1e18} TOKAMAK\n🔗 ${gameURL}`);
     window.open(`https://t.me/share/url?text=${text}`, '_blank');
   };
 
@@ -59,8 +59,8 @@ export function GameShareWidget({ game, className }: GameShareWidgetProps) {
               <Share2 className="w-4 h-4 text-brand" />
             </div>
             <div>
-              <h4 className="text-sm font-medium text-slate-200">게임 공유</h4>
-              <p className="text-xs text-slate-500">친구들을 초대하세요</p>
+              <h4 className="text-sm font-medium text-slate-200">Share Game</h4>
+              <p className="text-xs text-slate-500">Invite friends</p>
             </div>
           </div>
           
@@ -96,7 +96,7 @@ export function GameShareWidget({ game, className }: GameShareWidgetProps) {
         
         {copied && (
           <p className="text-xs text-emerald-400 mt-2 animate-in slide-in-from-bottom-2">
-            ✓ 링크가 복사되었습니다
+            ✓ Link copied
           </p>
         )}
       </div>
@@ -111,8 +111,8 @@ export function GameShareWidget({ game, className }: GameShareWidgetProps) {
             <Sparkles className="w-5 h-5 text-white" />
           </div>
           <div>
-            <h3 className="text-lg font-semibold text-slate-200">게임 공유하기</h3>
-            <p className="text-sm text-slate-400">더 많은 사람들과 함께 즐겨보세요!</p>
+            <h3 className="text-lg font-semibold text-slate-200">Share Game</h3>
+            <p className="text-sm text-slate-400">Enjoy with more people!</p>
           </div>
         </div>
         
@@ -139,10 +139,10 @@ export function GameShareWidget({ game, className }: GameShareWidgetProps) {
         
         <div className="flex items-center justify-between text-xs">
           <span className="flex items-center gap-1 text-amber-400">
-            💰 {Number(game.betAmount) / 1e18} TON
+            💰 {Number(game.betAmount) / 1e18} TOKAMAK
           </span>
           <span className="flex items-center gap-1 text-blue-400">
-            👥 {game.participants.length}명
+            👥 {game.participants.length}
           </span>
           <span className="flex items-center gap-1 text-slate-400">
             ⏰ {new Date(Number(game.executeAt) * 1000).toLocaleDateString()}
@@ -178,13 +178,13 @@ export function GameShareWidget({ game, className }: GameShareWidgetProps) {
           )}
         >
           {copied ? <CheckCircle className="w-5 h-5" /> : <Copy className="w-5 h-5" />}
-          <span className="text-xs font-medium">{copied ? '복사됨' : '복사'}</span>
+          <span className="text-xs font-medium">{copied ? 'Copied' : 'Copy'}</span>
         </button>
       </div>
 
       {/* Quick Link Actions */}
       <div className="space-y-3">
-        <label className="text-sm font-medium text-slate-300">추가 옵션</label>
+        <label className="text-sm font-medium text-slate-300">Additional Options</label>
         <div className="flex items-center gap-2">
           <button
             onClick={quickCopy}
@@ -196,14 +196,14 @@ export function GameShareWidget({ game, className }: GameShareWidgetProps) {
             )}
           >
             {copied ? <CheckCircle className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-            {copied ? '복사완료' : '링크 복사'}
+            {copied ? 'Copied' : 'Copy Link'}
           </button>
           
           <button
             onClick={() => setShowFullShare(false)}
             className="px-3 py-2 rounded-lg text-xs bg-brand/10 text-brand border border-brand/30 hover:bg-brand/20 transition-all"
           >
-            QR & 더보기
+            QR & More
           </button>
         </div>
       </div>
@@ -211,7 +211,7 @@ export function GameShareWidget({ game, className }: GameShareWidgetProps) {
       {/* Tips */}
       <div className="mt-4 p-3 rounded-lg bg-slate-900/40 border border-slate-800/40">
         <p className="text-xs text-slate-500">
-          💡 <strong>Tip:</strong> 더 많은 공유 옵션과 QR 코드가 필요하시면 "QR & 더보기"를 클릭하세요!
+          💡 <strong>Tip:</strong> Click "QR & More" for additional share options and QR code!
         </p>
       </div>
     </div>

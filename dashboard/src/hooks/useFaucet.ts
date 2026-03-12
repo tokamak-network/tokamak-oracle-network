@@ -60,7 +60,7 @@ export function useFaucet() {
     }
   }, [address, publicClient, refetchEth]);
 
-  /* ── TON Faucet (anvil_setStorageAt) ── */
+  /* ── TOKAMAK Faucet (anvil_setStorageAt) ── */
   const [tonStatus, setTonStatus] = useState<FaucetStatus>('idle');
   const [tonError, setTonError] = useState<string | null>(null);
 

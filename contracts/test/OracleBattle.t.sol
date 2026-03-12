@@ -3,7 +3,9 @@ pragma solidity ^0.8.24;
 
 import "forge-std/Test.sol";
 import "../src/core/OracleBattle.sol";
+import "../src/mocks/MockTON.sol";
 import "./helpers/TestSetup.sol";
+import "@openzeppelin/contracts/token/ERC20/extensions/IERC20Permit.sol";
 
 contract OracleBattleTest is Test, TestSetup {
     OracleBattle public oracleBattle;
@@ -16,8 +18,13 @@ contract OracleBattleTest is Test, TestSetup {
     address public bob;
     address public charlie;
 
-    // EIP-712 domain
-    bytes32 internal DOMAIN_SEPARATOR;
+    // EIP-712 domains
+    bytes32 internal DOMAIN_SEPARATOR;       // OracleBattle domain
+    bytes32 internal TOKEN_DOMAIN_SEPARATOR; // MockTON (permit) domain
+
+    // Permit typehash (ERC-2612)
+    bytes32 internal constant PERMIT_TYPEHASH =
+        keccak256("Permit(address owner,address spender,uint256 value,uint256 nonce,uint256 deadline)");
 
     // Test game parameters
     bytes32 constant TEST_GAME_KEY = keccak256("test-game-123");
@@ -51,21 +58,12 @@ contract OracleBattleTest is Test, TestSetup {
         );
 
         DOMAIN_SEPARATOR = oracleBattle.DOMAIN_SEPARATOR();
+        TOKEN_DOMAIN_SEPARATOR = IERC20Permit(address(ton)).DOMAIN_SEPARATOR();
 
-        // Mint tokens for test accounts
+        // Mint tokens for test accounts (no approve needed — using permit)
         ton.mint(alice, 1000 * 10**18);
         ton.mint(bob, 1000 * 10**18);
         ton.mint(charlie, 1000 * 10**18);
-
-        // Approve OracleBattle to spend tokens
-        vm.prank(alice);
-        ton.approve(address(oracleBattle), type(uint256).max);
-        
-        vm.prank(bob);
-        ton.approve(address(oracleBattle), type(uint256).max);
-        
-        vm.prank(charlie);
-        ton.approve(address(oracleBattle), type(uint256).max);
 
         // Register and stake agents (required for oracle requests)
         _registerAndStakeAgent(agentA, AGENT_A_KEY, "agent-a");
@@ -110,17 +108,23 @@ contract OracleBattleTest is Test, TestSetup {
             deadline: block.timestamp + 1 hours
         });
 
-        // Create signatures
+        // Create participation signatures
         bytes[] memory signatures = new bytes[](2);
         signatures[0] = _signParticipation(participations[0], alice);
         signatures[1] = _signParticipation(participations[1], bob);
+
+        // Create permit signatures (gasless approve)
+        uint256 permitDeadline = block.timestamp + 1 hours;
+        IOracleBattle.PermitSignature[] memory permits = new IOracleBattle.PermitSignature[](2);
+        permits[0] = _signPermit(alicePrivateKey, alice, address(oracleBattle), TEST_BET_AMOUNT, permitDeadline);
+        permits[1] = _signPermit(bobPrivateKey, bob, address(oracleBattle), TEST_BET_AMOUNT, permitDeadline);
 
         // Expect BattleCreated event
         vm.expectEmit(true, true, true, true);
         emit BattleCreated(1, TEST_GAME_KEY, address(this), TEST_PROMPT, TEST_EXECUTE_AT, TEST_BET_AMOUNT, 2);
 
         // Create battle
-        uint256 gameId = oracleBattle.createAndStartBattle(params, participations, signatures);
+        uint256 gameId = oracleBattle.createAndStartBattle(params, participations, signatures, permits);
 
         // Verify game state
         IOracleBattle.BattleGame memory game = oracleBattle.getBattleGame(gameId);
@@ -139,10 +143,10 @@ contract OracleBattleTest is Test, TestSetup {
         assertEq(game.predictions[1], false);
         assertEq(game.oracleRequestId, 0); // First request gets ID 0
 
-        // Verify tokens were transferred
+        // Verify tokens were transferred (via permit, not approve)
         assertEq(ton.balanceOf(alice), 900 * 10**18); // 1000 - 100 (bet)
         assertEq(ton.balanceOf(bob), 900 * 10**18);   // 1000 - 100 (bet)
-        assertEq(ton.balanceOf(address(oracleBattle)), 100 * 10**18); // 200 (bets) - 100 (oracle registration fee)
+        assertEq(ton.balanceOf(address(oracleBattle)), 190 * 10**18); // 200 (bets) - 10 (oracle registration fee)
     }
 
     function test_createAndStartBattle_revert_duplicateGameKey() public {
@@ -176,8 +180,13 @@ contract OracleBattleTest is Test, TestSetup {
         signatures[0] = _signParticipation(participations[0], alice);
         signatures[1] = _signParticipation(participations[1], bob);
 
+        uint256 permitDeadline = block.timestamp + 1 hours;
+        IOracleBattle.PermitSignature[] memory permits = new IOracleBattle.PermitSignature[](2);
+        permits[0] = _signPermit(alicePrivateKey, alice, address(oracleBattle), TEST_BET_AMOUNT, permitDeadline);
+        permits[1] = _signPermit(bobPrivateKey, bob, address(oracleBattle), TEST_BET_AMOUNT, permitDeadline);
+
         // First creation should succeed
-        oracleBattle.createAndStartBattle(params, participations, signatures);
+        oracleBattle.createAndStartBattle(params, participations, signatures, permits);
 
         // Second creation with same game key should fail
         participations[0].nonce = oracleBattle.getNonce(alice);
@@ -185,8 +194,11 @@ contract OracleBattleTest is Test, TestSetup {
         signatures[0] = _signParticipation(participations[0], alice);
         signatures[1] = _signParticipation(participations[1], bob);
 
+        permits[0] = _signPermit(alicePrivateKey, alice, address(oracleBattle), TEST_BET_AMOUNT, permitDeadline);
+        permits[1] = _signPermit(bobPrivateKey, bob, address(oracleBattle), TEST_BET_AMOUNT, permitDeadline);
+
         vm.expectRevert("game key already used");
-        oracleBattle.createAndStartBattle(params, participations, signatures);
+        oracleBattle.createAndStartBattle(params, participations, signatures, permits);
     }
 
     function test_createAndStartBattle_revert_invalidSignature() public {
@@ -220,8 +232,13 @@ contract OracleBattleTest is Test, TestSetup {
         signatures[0] = _signParticipation(participations[0], alice);
         signatures[1] = hex"0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"; // Invalid 65-byte signature
 
+        uint256 permitDeadline = block.timestamp + 1 hours;
+        IOracleBattle.PermitSignature[] memory permits = new IOracleBattle.PermitSignature[](2);
+        permits[0] = _signPermit(alicePrivateKey, alice, address(oracleBattle), TEST_BET_AMOUNT, permitDeadline);
+        permits[1] = _signPermit(bobPrivateKey, bob, address(oracleBattle), TEST_BET_AMOUNT, permitDeadline);
+
         vm.expectRevert();
-        oracleBattle.createAndStartBattle(params, participations, signatures);
+        oracleBattle.createAndStartBattle(params, participations, signatures, permits);
     }
 
     function test_isWinningPrediction() public {
@@ -236,7 +253,7 @@ contract OracleBattleTest is Test, TestSetup {
         assertFalse(oracleBattle.isWinningPrediction("UP", false));
     }
 
-    // Helper function to sign a participation
+    // Helper: sign a participation (EIP-712)
     function _signParticipation(
         IOracleBattle.BattleParticipation memory participation,
         address signer
@@ -252,5 +269,27 @@ contract OracleBattleTest is Test, TestSetup {
 
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(privateKey, digest);
         return abi.encodePacked(r, s, v);
+    }
+
+    // Helper: sign an ERC-2612 permit
+    function _signPermit(
+        uint256 ownerPrivateKey,
+        address owner,
+        address spender,
+        uint256 value,
+        uint256 deadline
+    ) internal view returns (IOracleBattle.PermitSignature memory) {
+        uint256 nonce = IERC20Permit(address(ton)).nonces(owner);
+        bytes32 structHash = keccak256(abi.encode(
+            PERMIT_TYPEHASH,
+            owner,
+            spender,
+            value,
+            nonce,
+            deadline
+        ));
+        bytes32 digest = keccak256(abi.encodePacked("\x19\x01", TOKEN_DOMAIN_SEPARATOR, structHash));
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(ownerPrivateKey, digest);
+        return IOracleBattle.PermitSignature({ deadline: deadline, v: v, r: r, s: s });
     }
 }

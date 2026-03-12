@@ -73,6 +73,68 @@ export async function signBattleParticipation(
 }
 
 /**
+ * ERC-2612 Permit signature result
+ */
+export interface PermitSignatureResult {
+  deadline: bigint
+  v: number
+  r: Hex
+  s: Hex
+}
+
+/**
+ * Sign an ERC-2612 permit for gasless token approval.
+ * The participant signs off-chain; the game creator submits on-chain.
+ */
+export async function signTokenPermit(params: {
+  tokenAddress: Hex
+  tokenName: string
+  owner: Hex
+  spender: Hex
+  value: bigint
+  nonce: bigint
+  deadline: bigint
+  chainId: number
+}): Promise<PermitSignatureResult> {
+  const domain: TypedDataDomain = {
+    name: params.tokenName,
+    version: '1',
+    chainId: params.chainId,
+    verifyingContract: params.tokenAddress,
+  }
+
+  const PERMIT_TYPES = {
+    Permit: [
+      { name: 'owner', type: 'address' },
+      { name: 'spender', type: 'address' },
+      { name: 'value', type: 'uint256' },
+      { name: 'nonce', type: 'uint256' },
+      { name: 'deadline', type: 'uint256' },
+    ],
+  }
+
+  const signature = await signTypedData(wagmiConfig, {
+    domain,
+    types: PERMIT_TYPES,
+    primaryType: 'Permit',
+    message: {
+      owner: params.owner,
+      spender: params.spender,
+      value: params.value,
+      nonce: params.nonce,
+      deadline: params.deadline,
+    } as any,
+  })
+
+  // Decompose signature into v, r, s
+  const r = `0x${signature.slice(2, 66)}` as Hex
+  const s = `0x${signature.slice(66, 130)}` as Hex
+  const v = parseInt(signature.slice(130, 132), 16)
+
+  return { deadline: params.deadline, v, r, s }
+}
+
+/**
  * Generate a unique game key from creator and timestamp
  */
 export function generateGameKey(creator: string, timestamp?: number): Hex {

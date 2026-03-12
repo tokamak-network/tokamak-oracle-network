@@ -7,12 +7,12 @@ export const CANDLE_UNITS = [5, 10, 15, 30, 60, 240] as const;
 export type CandleUnit = (typeof CANDLE_UNITS)[number];
 
 export const CANDLE_UNIT_LABELS: Record<CandleUnit, string> = {
-  5: '5분봉',
-  10: '10분봉',
-  15: '15분봉',
-  30: '30분봉',
-  60: '1시간봉',
-  240: '4시간봉',
+  5: '5m candle',
+  10: '10m candle',
+  15: '15m candle',
+  30: '30m candle',
+  60: '1h candle',
+  240: '4h candle',
 };
 
 export interface UpbitMarket {
@@ -43,12 +43,12 @@ export interface UpbitPresetPayload {
 
 export interface UpbitTicker {
   market: string;
-  trade_price: number;       // 현재가 (최근 체결가)
-  opening_price: number;     // 시가
-  high_price: number;        // 고가
-  low_price: number;         // 저가
-  prev_closing_price: number; // 전일 종가
-  signed_change_rate: number; // 부호가 있는 변화율
+  trade_price: number;       // Current price (last trade)
+  opening_price: number;     // Open price
+  high_price: number;        // High price
+  low_price: number;         // Low price
+  prev_closing_price: number; // Previous close price
+  signed_change_rate: number; // Signed change rate
 }
 
 /**
@@ -113,12 +113,12 @@ export function generateCandleTimeSlots(
 }
 
 function formatSlotLabel(date: Date, secondsFromNow: number): string {
-  const timeStr = date.toLocaleTimeString('ko-KR', {
+  const timeStr = date.toLocaleTimeString('en-US', {
     hour: '2-digit',
     minute: '2-digit',
     hour12: false,
   });
-  const dateStr = date.toLocaleDateString('ko-KR', {
+  const dateStr = date.toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
   });

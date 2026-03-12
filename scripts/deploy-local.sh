@@ -33,6 +33,7 @@ MOCK_TON=$(extract_addr "MockTON")
 IDENTITY_REGISTRY=$(extract_addr "IdentityRegistry")
 STAKING_MANAGER=$(extract_addr "StakingManager")
 ORACLE_REQUEST_MANAGER=$(extract_addr "OracleRequestManager")
+ORACLE_BATTLE=$(extract_addr "OracleBattle")
 DISPUTE_RESOLUTION=$(extract_addr "DisputeResolution")
 LIVENESS_MONITOR=$(extract_addr "LivenessMonitor")
 REWARD_POOL=$(extract_addr "RewardPool")
@@ -46,11 +47,17 @@ sed -i.bak -e "s/^TON_TOKEN=.*/TON_TOKEN=$MOCK_TON/" "$ENV_FILE"
 sed -i.bak -e "s/^IDENTITY_REGISTRY=.*/IDENTITY_REGISTRY=$IDENTITY_REGISTRY/" "$ENV_FILE"
 sed -i.bak -e "s/^STAKING_MANAGER=.*/STAKING_MANAGER=$STAKING_MANAGER/" "$ENV_FILE"
 sed -i.bak -e "s/^ORACLE_REQUEST_MANAGER=.*/ORACLE_REQUEST_MANAGER=$ORACLE_REQUEST_MANAGER/" "$ENV_FILE"
+# OracleBattle: add or update
+if grep -q '^ORACLE_BATTLE=' "$ENV_FILE"; then
+    sed -i.bak -e "s/^ORACLE_BATTLE=.*/ORACLE_BATTLE=$ORACLE_BATTLE/" "$ENV_FILE"
+else
+    echo "ORACLE_BATTLE=$ORACLE_BATTLE" >> "$ENV_FILE"
+fi
 sed -i.bak -e "s/^DISPUTE_RESOLUTION=.*/DISPUTE_RESOLUTION=$DISPUTE_RESOLUTION/" "$ENV_FILE"
 sed -i.bak -e "s/^LIVENESS_MONITOR=.*/LIVENESS_MONITOR=$LIVENESS_MONITOR/" "$ENV_FILE"
 sed -i.bak -e "s/^REWARD_POOL=.*/REWARD_POOL=$REWARD_POOL/" "$ENV_FILE"
 sed -i.bak -e "s/^MOCK_CALLBACK_RECEIVER=.*/MOCK_CALLBACK_RECEIVER=$MOCK_CALLBACK_RECEIVER/" "$ENV_FILE"
-rm "${ENV_FILE}.bak"
+rm -f "${ENV_FILE}.bak"
 
 echo "Updating $ENV_FILE"
 echo ""
@@ -67,7 +74,13 @@ if [ -f "$DASHBOARD_ENV" ]; then
     sed -i.bak -e "s/^NEXT_PUBLIC_LIVENESS_MONITOR=.*/NEXT_PUBLIC_LIVENESS_MONITOR=$LIVENESS_MONITOR/" "$DASHBOARD_ENV"
     sed -i.bak -e "s/^NEXT_PUBLIC_REWARD_POOL=.*/NEXT_PUBLIC_REWARD_POOL=$REWARD_POOL/" "$DASHBOARD_ENV"
     sed -i.bak -e "s/^NEXT_PUBLIC_MOCK_CALLBACK_RECEIVER=.*/NEXT_PUBLIC_MOCK_CALLBACK_RECEIVER=$MOCK_CALLBACK_RECEIVER/" "$DASHBOARD_ENV"
-    rm "${DASHBOARD_ENV}.bak"
+    # OracleBattle: add or update
+    if grep -q '^NEXT_PUBLIC_ORACLE_BATTLE=' "$DASHBOARD_ENV"; then
+        sed -i.bak -e "s/^NEXT_PUBLIC_ORACLE_BATTLE=.*/NEXT_PUBLIC_ORACLE_BATTLE=$ORACLE_BATTLE/" "$DASHBOARD_ENV"
+    else
+        echo "NEXT_PUBLIC_ORACLE_BATTLE=$ORACLE_BATTLE" >> "$DASHBOARD_ENV"
+    fi
+    rm -f "${DASHBOARD_ENV}.bak"
 fi
 
 echo "=== Deployment complete ==="

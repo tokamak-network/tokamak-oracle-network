@@ -70,7 +70,7 @@ export function UpbitEvidenceChart({ queryURI, currentResult }: UpbitEvidenceCha
   if (!config) return null;
 
   const tvSymbol = `UPBIT:${config.symbol}KRW`;
-  const unitLabel = CANDLE_UNIT_LABELS[config.unit as CandleUnit] || `${config.unit}분봉`;
+  const unitLabel = CANDLE_UNIT_LABELS[config.unit as CandleUnit] || `${config.unit}m candle`;
 
   const hasFixedTarget = !config.usePreviousCloseAsTarget && config.targetPrice > 0;
   const isDynamic = config.usePreviousCloseAsTarget;
@@ -80,7 +80,7 @@ export function UpbitEvidenceChart({ queryURI, currentResult }: UpbitEvidenceCha
   if (config.targetTime) {
     try {
       const d = new Date(config.targetTime);
-      targetTimeDisplay = d.toLocaleString('ko-KR', {
+      targetTimeDisplay = d.toLocaleString('en-US', {
         month: '2-digit',
         day: '2-digit',
         hour: '2-digit',
@@ -129,7 +129,7 @@ export function UpbitEvidenceChart({ queryURI, currentResult }: UpbitEvidenceCha
                 Current Price
               </p>
               <p className="text-sm font-bold text-slate-200 tabular-nums">
-                ₩{ticker.trade_price.toLocaleString('ko-KR')}
+                ₩{ticker.trade_price.toLocaleString('en-US')}
               </p>
             </div>
           )}
@@ -147,7 +147,7 @@ export function UpbitEvidenceChart({ queryURI, currentResult }: UpbitEvidenceCha
                 Target Price
               </p>
               <p className="text-sm font-bold text-brand-light tabular-nums">
-                ₩{config.targetPrice.toLocaleString('ko-KR')}
+                ₩{config.targetPrice.toLocaleString('en-US')}
               </p>
             </div>
           )}
@@ -160,34 +160,33 @@ export function UpbitEvidenceChart({ queryURI, currentResult }: UpbitEvidenceCha
         <div className="text-[11px] text-slate-400 leading-relaxed">
           {isDynamic ? (
             <>
-              에이전트가{' '}
-              <span className="text-slate-200 font-medium">{unitLabel}</span> 캔들
-              마감 후 종가를{' '}
-              <span className="text-brand font-semibold">직전 캔들 종가</span>와
-              비교합니다.
-              <span className="text-emerald-400 font-semibold"> ≥</span>이면{' '}
+              After the{' '}
+              <span className="text-slate-200 font-medium">{unitLabel}</span> candle
+              closes, the agent compares the close price against the{' '}
+              <span className="text-brand font-semibold">previous candle close</span>.
+              If{' '}
+              <span className="text-emerald-400 font-semibold">≥</span> →{' '}
               <span className="text-emerald-400 font-bold">UP</span>,{' '}
-              <span className="text-rose-400 font-semibold">&lt;</span>이면{' '}
-              <span className="text-rose-400 font-bold">DOWN</span>으로 판정합니다.
+              if <span className="text-rose-400 font-semibold">&lt;</span> →{' '}
+              <span className="text-rose-400 font-bold">DOWN</span>.
             </>
           ) : hasFixedTarget ? (
             <>
-              에이전트가{' '}
-              <span className="text-slate-200 font-medium">{unitLabel}</span> 캔들
-              종가를 조회합니다. 종가가{' '}
+              The agent fetches the{' '}
+              <span className="text-slate-200 font-medium">{unitLabel}</span> candle
+              close price. If close{' '}
               <span className="text-emerald-400">
                 ≥ ₩{config.targetPrice.toLocaleString()}
               </span>
-              이면{' '}
-              <span className="text-emerald-400 font-bold">UP</span>, 미만이면{' '}
-              <span className="text-rose-400 font-bold">DOWN</span>으로
-              판정합니다.
+              {' '}→{' '}
+              <span className="text-emerald-400 font-bold">UP</span>, otherwise →{' '}
+              <span className="text-rose-400 font-bold">DOWN</span>.
             </>
           ) : (
             <>
-              에이전트가{' '}
-              <span className="text-slate-200 font-medium">{unitLabel}</span> 캔들
-              데이터를 기반으로 판정합니다.
+              The agent determines the result based on{' '}
+              <span className="text-slate-200 font-medium">{unitLabel}</span> candle
+              data.
             </>
           )}
         </div>
@@ -195,7 +194,7 @@ export function UpbitEvidenceChart({ queryURI, currentResult }: UpbitEvidenceCha
         {/* Target time */}
         {targetTimeDisplay && (
           <div className="flex items-center gap-2 text-[10px] text-slate-500">
-            <span>기준 시각:</span>
+            <span>Reference time:</span>
             <span className="font-mono text-slate-400">{targetTimeDisplay}</span>
           </div>
         )}

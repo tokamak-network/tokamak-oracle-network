@@ -153,7 +153,7 @@ const features = [
   {
     icon: Zap,
     title: 'Crypto-Economic Security',
-    desc: 'Agents stake TON tokens. Deviating from consensus results in slashing (10% for dissent results, 5% for minority votes).',
+    desc: 'Agents stake TOKAMAK tokens. Deviating from consensus results in slashing (10% for dissent results, 5% for minority votes).',
   },
   {
     icon: GitBranch,

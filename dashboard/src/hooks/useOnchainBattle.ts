@@ -1,13 +1,12 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { readContract, writeContract, waitForTransactionReceipt } from '@wagmi/core'
-import { Hex, parseEther, decodeEventLog } from 'viem'
+import { Hex, parseEther, decodeEventLog, parseAbiItem, decodeAbiParameters, createPublicClient, http } from 'viem'
 import { useAccount, useBalance } from 'wagmi'
 import { wagmiConfig } from '@/config/wagmi'
+import { contracts } from '@/config/contracts'
 
-// Import ABI
-import OracleBattleABI from '@/config/abi/OracleBattle.json'
-
-const ORACLE_BATTLE_ADDRESS = '0x...' // TODO: Update with actual deployed address
+const ORACLE_BATTLE_ADDRESS = contracts.oracleBattle.address
+const OracleBattleABI = contracts.oracleBattle.abi
 
 export interface OnchainBattleGame {
   gameId: number
@@ -43,6 +42,13 @@ export interface BattleParticipationForContract {
   deadline: bigint
 }
 
+export interface PermitSignatureForContract {
+  deadline: bigint
+  v: number
+  r: Hex
+  s: Hex
+}
+
 export function useOnchainBattle() {
   const { address } = useAccount()
   const [loading, setLoading] = useState(false)
@@ -52,7 +58,8 @@ export function useOnchainBattle() {
   const createAndStartBattle = async (
     params: BattleParamsForContract,
     participations: BattleParticipationForContract[],
-    signatures: Hex[]
+    signatures: Hex[],
+    permits: PermitSignatureForContract[]
   ): Promise<number | null> => {
     if (!address) return null
 
@@ -64,7 +71,7 @@ export function useOnchainBattle() {
         address: ORACLE_BATTLE_ADDRESS as Hex,
         abi: OracleBattleABI,
         functionName: 'createAndStartBattle',
-        args: [params, participations, signatures],
+        args: [params, participations, signatures, permits],
       })
 
       setLoading(false)
@@ -99,7 +106,7 @@ export function useOnchainBattle() {
       return null
     } catch (error) {
       console.error('Failed to create battle:', error)
-      return null
+      throw error // Propagate so caller can show revert reason
     } finally {
       setLoading(false)
       setConfirming(false)
@@ -109,27 +116,27 @@ export function useOnchainBattle() {
   // Get battle game details
   const getBattleGame = async (gameId: number): Promise<OnchainBattleGame | null> => {
     try {
-      const result = await readContract(wagmiConfig, {
+      const r = await readContract(wagmiConfig, {
         address: ORACLE_BATTLE_ADDRESS as Hex,
         abi: OracleBattleABI,
         functionName: 'getBattleGame',
         args: [gameId],
-      }) as any[]
+      }) as any
 
       return {
-        gameId: Number(result[0]),
-        gameKey: result[1] as Hex,
-        creator: result[2] as Hex,
-        prompt: result[3] as string,
-        executeAt: BigInt(result[4]),
-        betAmount: BigInt(result[5]),
-        responseFormat: Number(result[6]) as 0 | 1,
-        status: Number(result[7]) as 0 | 1 | 2,
-        participants: result[8] as Hex[],
-        predictions: result[9] as boolean[],
-        oracleRequestId: BigInt(result[10]),
-        result: result[11] as string,
-        rewardsDistributed: result[12] as boolean,
+        gameId: Number(r.gameId),
+        gameKey: r.gameKey as Hex,
+        creator: r.creator as Hex,
+        prompt: r.prompt as string,
+        executeAt: BigInt(r.executeAt),
+        betAmount: BigInt(r.betAmount),
+        responseFormat: Number(r.responseFormat) as 0 | 1,
+        status: Number(r.status) as 0 | 1 | 2,
+        participants: r.participants as Hex[],
+        predictions: r.predictions as boolean[],
+        oracleRequestId: BigInt(r.oracleRequestId),
+        result: r.result as string,
+        rewardsDistributed: r.rewardsDistributed as boolean,
       }
     } catch (error) {
       console.error('Failed to get battle game:', error)
@@ -242,6 +249,36 @@ export function useOnchainBattle() {
     }
   }
 
+  /**
+   * Look up the on-chain gameId for a given gameKey by scanning BattleCreated events.
+   * Returns null if no on-chain game exists for this key.
+   */
+  const findGameIdByKey = async (gameKey: Hex): Promise<number | null> => {
+    try {
+      // Create a standalone viem public client (no wallet connection required)
+      const rpcUrl = process.env.NEXT_PUBLIC_RPC_URL || 'http://127.0.0.1:8545'
+      const client = createPublicClient({ transport: http(rpcUrl) })
+
+      const logs = await client.getLogs({
+        address: ORACLE_BATTLE_ADDRESS as Hex,
+        event: parseAbiItem(
+          'event BattleCreated(uint256 indexed gameId, bytes32 indexed gameKey, address indexed creator, string prompt, uint256 executeAt, uint256 betAmount, uint256 participantCount)'
+        ),
+        args: { gameKey: gameKey as Hex },
+        fromBlock: 0n,
+        toBlock: 'latest',
+      })
+
+      if (logs.length > 0) {
+        return Number((logs[0] as any).args.gameId)
+      }
+      return null
+    } catch (error) {
+      console.error('Failed to find game by key:', error)
+      return null
+    }
+  }
+
   return {
     loading,
     confirming,
@@ -252,6 +289,7 @@ export function useOnchainBattle() {
     distributeBattleRewards,
     isWinningPrediction,
     getNonce,
+    findGameIdByKey,
   }
 }
 
@@ -263,7 +301,7 @@ export function useOnchainBattleGame(gameId: number | null) {
   const [loading, setLoading] = useState(false)
   const { getBattleGame } = useOnchainBattle()
 
-  const loadGame = async () => {
+  const loadGame = useCallback(async () => {
     if (gameId === null) {
       setGame(null)
       return
@@ -273,7 +311,7 @@ export function useOnchainBattleGame(gameId: number | null) {
     const gameData = await getBattleGame(gameId)
     setGame(gameData)
     setLoading(false)
-  }
+  }, [gameId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     loadGame()
@@ -282,7 +320,7 @@ export function useOnchainBattleGame(gameId: number | null) {
     const interval = setInterval(loadGame, 10000) // Poll every 10 seconds
 
     return () => clearInterval(interval)
-  }, [gameId, getBattleGame])
+  }, [loadGame])
 
   return {
     game,
@@ -336,4 +374,161 @@ export function useBattleRewards(gameId: number | null) {
     claimRewards,
     refreshRewards: loadPendingRewards,
   }
+}
+
+// ─── Oracle Request Status ────────────────────────────
+
+const ORM_ADDRESS = contracts.oracleRequestManager.address
+const ORM_ABI = contracts.oracleRequestManager.abi
+
+/** Status names matching the Solidity enum */
+// Matches Solidity: enum RequestStatus { Pending, Submitted, Disputed, Finalized, Failed }
+export const REQUEST_STATUS_NAMES: Record<number, string> = {
+  0: 'Pending',
+  1: 'Submitted',
+  2: 'Disputed',
+  3: 'Finalized',
+  4: 'Failed',
+}
+
+export interface OracleRequestInfo {
+  requestId: bigint
+  status: number      // 0=Pending,1=Submitted,2=Disputed,3=Finalized,4=Failed
+  startTime: bigint
+  deadline: bigint
+  disputeWindow: bigint
+  // Submitted result (populated when status >= 1)
+  submittedResult?: string
+  submitterAgentId?: number
+  disputeDeadline?: number
+}
+
+/**
+ * Hook to track the oracle request lifecycle for a battle game.
+ * Reads OracleRequestManager.getRequest + getSubmittedResult.
+ */
+export function useOracleRequestStatus(requestId: bigint | null) {
+  const [info, setInfo] = useState<OracleRequestInfo | null>(null)
+  const [loading, setLoading] = useState(false)
+
+  const loadInfo = useCallback(async () => {
+    if (requestId === null || requestId === undefined) {
+      setInfo(null)
+      return
+    }
+
+    try {
+      setLoading(true)
+
+      // 1. Get request metadata
+      const req = await readContract(wagmiConfig, {
+        address: ORM_ADDRESS as Hex,
+        abi: ORM_ABI,
+        functionName: 'getRequest',
+        args: [requestId],
+      }) as any
+
+      const status = Number(req.status)
+      const result: OracleRequestInfo = {
+        requestId,
+        status,
+        startTime: BigInt(req.startTime),
+        deadline: BigInt(req.deadline),
+        disputeWindow: BigInt(req.disputeWindow),
+      }
+
+      // 2. If submitted or later, get the submitted result
+      if (status >= 1) {
+        try {
+          const sr = await readContract(wagmiConfig, {
+            address: ORM_ADDRESS as Hex,
+            abi: ORM_ABI,
+            functionName: 'getSubmittedResult',
+            args: [requestId],
+          }) as any
+
+          // getSubmittedResult returns multiple values → array [resultHash, resultBytes, submitterAgentId, disputeDeadline]
+          const resultBytes: Hex = sr[1]
+          if (resultBytes && resultBytes !== '0x') {
+            // resultBytes is abi.encode(string) — use viem to decode (browser-safe)
+            const [decoded] = decodeAbiParameters([{ type: 'string' }], resultBytes)
+            result.submittedResult = decoded as string
+          }
+          result.submitterAgentId = Number(sr[2])
+          result.disputeDeadline = Number(sr[3])
+        } catch (e) {
+          console.error('getSubmittedResult decode error:', e)
+        }
+      }
+
+      setInfo(result)
+    } catch (error) {
+      console.error('Failed to load oracle request info:', error)
+      setInfo(null)
+    } finally {
+      setLoading(false)
+    }
+  }, [requestId])
+
+  useEffect(() => {
+    loadInfo()
+    const interval = setInterval(loadInfo, 10_000)
+    return () => clearInterval(interval)
+  }, [loadInfo])
+
+  return { info, loading, refresh: loadInfo }
+}
+
+/**
+ * Call OracleRequestManager.finalizeResult(requestId) — anyone can call after dispute window.
+ */
+export function useFinalizeAndDistribute() {
+  const [loading, setLoading] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+
+  const finalizeResult = async (requestId: bigint): Promise<boolean> => {
+    try {
+      setLoading(true)
+      const hash = await writeContract(wagmiConfig, {
+        address: ORM_ADDRESS as Hex,
+        abi: ORM_ABI,
+        functionName: 'finalizeResult',
+        args: [requestId],
+      })
+      setLoading(false)
+      setConfirming(true)
+      await waitForTransactionReceipt(wagmiConfig, { hash })
+      return true
+    } catch (error) {
+      console.error('finalizeResult failed:', error)
+      return false
+    } finally {
+      setLoading(false)
+      setConfirming(false)
+    }
+  }
+
+  const distributeRewards = async (gameId: number): Promise<boolean> => {
+    try {
+      setLoading(true)
+      const hash = await writeContract(wagmiConfig, {
+        address: contracts.oracleBattle.address as Hex,
+        abi: contracts.oracleBattle.abi,
+        functionName: 'distributeBattleRewards',
+        args: [gameId],
+      })
+      setLoading(false)
+      setConfirming(true)
+      await waitForTransactionReceipt(wagmiConfig, { hash })
+      return true
+    } catch (error) {
+      console.error('distributeBattleRewards failed:', error)
+      return false
+    } finally {
+      setLoading(false)
+      setConfirming(false)
+    }
+  }
+
+  return { finalizeResult, distributeRewards, loading, confirming }
 }

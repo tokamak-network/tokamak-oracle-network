@@ -1,9 +1,10 @@
 'use client';
 
-import { Bot, FileText, Coins, Vault, AlertTriangle, TrendingUp } from 'lucide-react';
+import { Bot, FileText, Coins, Vault, AlertTriangle, TrendingUp, Info } from 'lucide-react';
 import { StatCard } from '@/components/overview/StatCard';
 import { RecentRequests } from '@/components/overview/RecentRequests';
 import { LiveNetworkActivity } from '@/components/overview/LiveNetworkActivity';
+import { TreasuryPanel } from '@/components/overview/TreasuryPanel';
 import { useNetworkStats } from '@/hooks/useNetworkStats';
 import { useRequestCount, useRequestList } from '@/hooks/useRequests';
 import { formatTON } from '@/lib/format';
@@ -64,6 +65,9 @@ export default function OverviewPage() {
         />
       </div>
 
+      {/* Treasury detail panel */}
+      <TreasuryPanel />
+
       {/* Main content grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2">
@@ -83,7 +87,7 @@ export default function OverviewPage() {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
           <div>
             <p className="text-slate-500 mb-0.5">Min Stake</p>
-            <p className="text-slate-300 font-medium">1,000 TON</p>
+            <p className="text-slate-300 font-medium">1,000 TOKAMAK</p>
           </div>
           <div>
             <p className="text-slate-500 mb-0.5">Quorum Ratio</p>

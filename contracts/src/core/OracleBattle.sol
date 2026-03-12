@@ -4,6 +4,7 @@ pragma solidity ^0.8.24;
 import "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
 import "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import "@openzeppelin/contracts/token/ERC20/extensions/IERC20Permit.sol";
 import "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import "@openzeppelin/contracts/access/Ownable.sol";
 import "../interfaces/IOracleBattle.sol";
@@ -149,11 +150,13 @@ contract OracleBattle is IOracleBattle, EIP712, Ownable {
     function createAndStartBattle(
         BattleParams calldata params,
         BattleParticipation[] calldata participations,
-        bytes[] calldata signatures
+        bytes[] calldata signatures,
+        PermitSignature[] calldata permits
     ) external returns (uint256 gameId) {
         // Validate basic parameters
         require(participations.length >= 2, "minimum 2 participants required");
         require(participations.length == signatures.length, "signature count mismatch");
+        require(participations.length == permits.length, "permit count mismatch");
         require(!_usedGameKeys[params.gameKey], "game key already used");
         require(params.executeAt > block.timestamp, "execution time must be in future");
         require(params.betAmount > 0, "bet amount must be positive");
@@ -173,7 +176,7 @@ contract OracleBattle is IOracleBattle, EIP712, Ownable {
         game.responseFormat = params.responseFormat;
         game.status = BattleStatus.InProgress;
 
-        // Verify signatures and collect participants
+        // Verify signatures, execute permits, and collect participants
         for (uint256 i = 0; i < participations.length; i++) {
             BattleParticipation calldata participation = participations[i];
             
@@ -196,12 +199,23 @@ contract OracleBattle is IOracleBattle, EIP712, Ownable {
             game.participants.push(participation.participant);
             game.predictions.push(participation.prediction);
 
+            // Execute ERC-2612 permit (gasless approve from participant)
+            IERC20Permit(address(token)).permit(
+                participation.participant,
+                address(this),
+                params.betAmount,
+                permits[i].deadline,
+                permits[i].v,
+                permits[i].r,
+                permits[i].s
+            );
+
             // Transfer bet amount from participant to this contract (escrow)
             token.safeTransferFrom(participation.participant, address(this), params.betAmount);
         }
 
         // Create oracle request (need to approve registration fee)
-        uint256 registrationFee = 100 * 10**18; // 100 TON registration fee
+        uint256 registrationFee = 10 * 10**18; // 10 TON registration fee
         token.approve(address(oracleRequestManager), registrationFee);
         
         game.oracleRequestId = oracleRequestManager.createRequest(
@@ -235,15 +249,18 @@ contract OracleBattle is IOracleBattle, EIP712, Ownable {
         IOracleRequestManager.OracleRequest memory oracleRequest = oracleRequestManager.getRequest(game.oracleRequestId);
         require(oracleRequest.status == IOracleRequestManager.RequestStatus.Finalized, "oracle not finalized");
         
-        // Get the result string from oracle
+        // Get the result string from oracle (resultBytes is abi.encode(string))
         (, bytes memory resultBytes,,) = oracleRequestManager.getSubmittedResult(game.oracleRequestId);
-        game.result = string(resultBytes);
+        game.result = abi.decode(resultBytes, (string));
         require(bytes(game.result).length > 0, "empty oracle result");
 
         // Calculate winners and distribute rewards
+        // Note: 10 TON oracle registration fee was already deducted during createAndStartBattle
+        uint256 oracleRegistrationFee = 10 * 10**18;
         uint256 totalEscrowed = game.participants.length * game.betAmount;
-        uint256 treasuryFee = (totalEscrowed * TREASURY_FEE_BP) / BP_DENOMINATOR;
-        uint256 prizePool = totalEscrowed - treasuryFee;
+        uint256 distributable = totalEscrowed - oracleRegistrationFee;
+        uint256 treasuryFee = (distributable * TREASURY_FEE_BP) / BP_DENOMINATOR;
+        uint256 prizePool = distributable - treasuryFee;
 
         // Count winners
         uint256 winnerCount = 0;

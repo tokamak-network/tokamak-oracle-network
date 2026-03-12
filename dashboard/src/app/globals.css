@@ -114,3 +114,219 @@
 .pulse-dot {
   animation: pulse-dot 2s ease-in-out infinite;
 }
+
+/* ==========================================
+   BATTLE - Game Visual Effects System
+   ========================================== */
+
+/* --- Battle Glow Effects --- */
+@keyframes battle-glow {
+  0%, 100% { box-shadow: 0 0 8px rgba(139, 92, 246, 0.3), 0 0 20px rgba(139, 92, 246, 0.1); }
+  50% { box-shadow: 0 0 16px rgba(139, 92, 246, 0.6), 0 0 40px rgba(139, 92, 246, 0.2); }
+}
+@keyframes battle-glow-emerald {
+  0%, 100% { box-shadow: 0 0 8px rgba(52, 211, 153, 0.3), 0 0 20px rgba(52, 211, 153, 0.1); }
+  50% { box-shadow: 0 0 16px rgba(52, 211, 153, 0.6), 0 0 40px rgba(52, 211, 153, 0.2); }
+}
+@keyframes battle-glow-rose {
+  0%, 100% { box-shadow: 0 0 8px rgba(251, 113, 133, 0.3), 0 0 20px rgba(251, 113, 133, 0.1); }
+  50% { box-shadow: 0 0 16px rgba(251, 113, 133, 0.6), 0 0 40px rgba(251, 113, 133, 0.2); }
+}
+@keyframes battle-glow-amber {
+  0%, 100% { box-shadow: 0 0 8px rgba(251, 191, 36, 0.3), 0 0 20px rgba(251, 191, 36, 0.1); }
+  50% { box-shadow: 0 0 16px rgba(251, 191, 36, 0.6), 0 0 40px rgba(251, 191, 36, 0.2); }
+}
+
+.battle-glow { animation: battle-glow 2s ease-in-out infinite; }
+.battle-glow-emerald { animation: battle-glow-emerald 2s ease-in-out infinite; }
+.battle-glow-rose { animation: battle-glow-rose 2s ease-in-out infinite; }
+.battle-glow-amber { animation: battle-glow-amber 2s ease-in-out infinite; }
+
+/* --- Battle Card Hover Lift --- */
+@keyframes battle-card-idle {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-2px); }
+}
+.battle-card-float {
+  animation: battle-card-idle 3s ease-in-out infinite;
+}
+.battle-card-float:hover {
+  animation: none;
+  transform: translateY(-4px) scale(1.01);
+  transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* --- VS Flash --- */
+@keyframes vs-flash {
+  0% { opacity: 0.6; transform: scale(0.95); }
+  50% { opacity: 1; transform: scale(1.15); text-shadow: 0 0 30px rgba(251, 191, 36, 0.8); }
+  100% { opacity: 0.6; transform: scale(0.95); }
+}
+.vs-flash {
+  animation: vs-flash 1.5s ease-in-out infinite;
+}
+
+/* --- Fire Flicker (for hot battles) --- */
+@keyframes fire-flicker {
+  0%, 100% { text-shadow: 0 0 4px #ff6600, 0 0 11px #ff3300, 0 0 19px #ff0000; }
+  25% { text-shadow: 0 0 4px #ff9900, 0 0 11px #ff6600, 0 0 19px #ff3300; }
+  50% { text-shadow: 0 0 4px #ffcc00, 0 0 11px #ff9900, 0 0 19px #ff6600; }
+  75% { text-shadow: 0 0 4px #ff6600, 0 0 11px #ff3300, 0 0 19px #ff0000; }
+}
+.fire-text {
+  animation: fire-flicker 1.5s ease-in-out infinite;
+  color: #ff6600;
+}
+
+/* --- Countdown Ring Pulse --- */
+@keyframes ring-pulse {
+  0% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(1.6); opacity: 0; }
+}
+.ring-pulse::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  animation: ring-pulse 1.5s ease-out infinite;
+}
+
+/* --- Urgent Shake --- */
+@keyframes urgent-shake {
+  0%, 100% { transform: translateX(0); }
+  10%, 30%, 50%, 70%, 90% { transform: translateX(-1px); }
+  20%, 40%, 60%, 80% { transform: translateX(1px); }
+}
+.urgent-shake {
+  animation: urgent-shake 0.5s ease-in-out infinite;
+}
+
+/* --- Prize Coin Float --- */
+@keyframes coin-float {
+  0% { transform: translateY(20px) rotateY(0deg); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translateY(-10px) rotateY(360deg); opacity: 0; }
+}
+
+/* --- Slide In Stagger --- */
+@keyframes slide-in-up {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes slide-in-left {
+  from { opacity: 0; transform: translateX(-20px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes slide-in-right {
+  from { opacity: 0; transform: translateX(20px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.slide-in-up { animation: slide-in-up 0.4s ease-out forwards; }
+.slide-in-left { animation: slide-in-left 0.5s ease-out forwards; }
+.slide-in-right { animation: slide-in-right 0.5s ease-out forwards; }
+
+/* --- Battle Gradient Backgrounds --- */
+.battle-bg-gradient {
+  background: 
+    radial-gradient(ellipse at 20% 50%, rgba(139, 92, 246, 0.08) 0%, transparent 50%),
+    radial-gradient(ellipse at 80% 50%, rgba(6, 182, 212, 0.08) 0%, transparent 50%),
+    radial-gradient(ellipse at 50% 0%, rgba(251, 191, 36, 0.04) 0%, transparent 40%);
+}
+.battle-bg-vs {
+  background:
+    linear-gradient(135deg, rgba(52, 211, 153, 0.06) 0%, transparent 45%),
+    linear-gradient(225deg, rgba(251, 113, 133, 0.06) 0%, transparent 45%);
+}
+
+/* --- Tug of War Bar Animation --- */
+@keyframes tug-pulse-left {
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 1; }
+}
+@keyframes tug-pulse-right {
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 1; }
+}
+
+/* --- Confetti Rain --- */
+@keyframes confetti-fall {
+  0% { transform: translateY(-100%) rotate(0deg); opacity: 1; }
+  100% { transform: translateY(100vh) rotate(720deg); opacity: 0; }
+}
+
+/* --- Energy Bar Charge --- */
+@keyframes energy-charge {
+  0% { width: 0%; }
+  100% { width: var(--charge-pct); }
+}
+.energy-bar-fill {
+  animation: energy-charge 1s ease-out forwards;
+}
+
+/* --- Participant Join Pop --- */
+@keyframes join-pop {
+  0% { transform: scale(0); opacity: 0; }
+  60% { transform: scale(1.2); }
+  100% { transform: scale(1); opacity: 1; }
+}
+.join-pop {
+  animation: join-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+/* --- Scoreboard Number Tick --- */
+@keyframes number-tick {
+  0% { transform: translateY(-100%); opacity: 0; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+.number-tick {
+  animation: number-tick 0.3s ease-out;
+}
+
+/* --- Battle arena border animation --- */
+@keyframes border-flow {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+.battle-border-flow {
+  background: linear-gradient(270deg, #7c3aed, #06b6d4, #f59e0b, #7c3aed);
+  background-size: 300% 300%;
+  animation: border-flow 4s ease infinite;
+}
+
+/* --- Recruit Beacon --- */
+@keyframes beacon {
+  0% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.4); }
+  70% { box-shadow: 0 0 0 12px rgba(59, 130, 246, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0); }
+}
+.beacon-blue {
+  animation: beacon 2s infinite;
+}
+
+/* --- Tooltip for addresses --- */
+.battle-tooltip {
+  position: relative;
+}
+.battle-tooltip::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%) translateY(-4px);
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(15, 15, 25, 0.95);
+  border: 1px solid rgba(100, 100, 140, 0.3);
+  color: #94a3b8;
+  font-size: 11px;
+  font-family: monospace;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.battle-tooltip:hover::after {
+  opacity: 1;
+}

@@ -42,7 +42,7 @@ services:
       - CHAIN_ID=31337
       - HEARTBEAT_INTERVAL=30000
       - AI_PROVIDER=ollama
-      - AI_MODEL=minimax-m2.5:cloud
+      - AI_MODEL=gemma3:4b
       - OLLAMA_URL=http://host.docker.internal:11434
       - DIAL_PEERS=172.28.0.21:4002,172.28.0.22:4003,172.28.0.23:4004,172.28.0.24:4005
     ports:
@@ -60,7 +60,7 @@ services:
       - CHAIN_ID=31337
       - HEARTBEAT_INTERVAL=30000
       - AI_PROVIDER=ollama
-      - AI_MODEL=minimax-m2.5:cloud
+      - AI_MODEL=gemma3:4b
       - OLLAMA_URL=http://host.docker.internal:11434
       - DIAL_PEERS=172.28.0.20:4001,172.28.0.22:4003,172.28.0.23:4004,172.28.0.24:4005
     ports:
@@ -78,7 +78,7 @@ services:
       - CHAIN_ID=31337
       - HEARTBEAT_INTERVAL=30000
       - AI_PROVIDER=ollama
-      - AI_MODEL=minimax-m2.5:cloud
+      - AI_MODEL=gemma3:4b
       - OLLAMA_URL=http://host.docker.internal:11434
       - DIAL_PEERS=172.28.0.20:4001,172.28.0.21:4002,172.28.0.23:4004,172.28.0.24:4005
     ports:
@@ -96,7 +96,7 @@ services:
       - CHAIN_ID=31337
       - HEARTBEAT_INTERVAL=30000
       - AI_PROVIDER=ollama
-      - AI_MODEL=minimax-m2.5:cloud
+      - AI_MODEL=gemma3:4b
       - OLLAMA_URL=http://host.docker.internal:11434
       - DIAL_PEERS=172.28.0.20:4001,172.28.0.21:4002,172.28.0.22:4003,172.28.0.24:4005
     ports:
@@ -114,7 +114,7 @@ services:
       - CHAIN_ID=31337
       - HEARTBEAT_INTERVAL=30000
       - AI_PROVIDER=ollama
-      - AI_MODEL=minimax-m2.5:cloud
+      - AI_MODEL=gemma3:4b
       - OLLAMA_URL=http://host.docker.internal:11434
       - DIAL_PEERS=172.28.0.20:4001,172.28.0.21:4002,172.28.0.22:4003,172.28.0.23:4004
     ports:

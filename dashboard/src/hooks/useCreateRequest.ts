@@ -14,14 +14,14 @@ const RESPONSE_FORMAT_MAP: Record<string, number> = {
   UP_DOWN: 1,
 };
 
-const REGISTRATION_FEE = parseEther('100');
+const REGISTRATION_FEE = parseEther('10');
 
 export function useCreateRequest() {
   const { address } = useAccount();
   const { writeContract, data: hash, isPending, error } = useWriteContract();
   const { isLoading: isConfirming, isSuccess } = useWaitForTransactionReceipt({ hash });
 
-  // Check TON allowance
+  // Check TOKAMAK allowance
   const { data: allowance, refetch: refetchAllowance } = useReadContract({
     address: contracts.mockTON.address,
     abi: contracts.mockTON.abi,
@@ -47,7 +47,7 @@ export function useCreateRequest() {
 
   const approveTon = () => {
     if (!isBalanceSufficient) {
-      alert('100 TON 잔액이 부족합니다. Faucet에서 토큰을 먼저 받으세요.');
+      alert('Insufficient 10 TOKAMAK balance. Please get tokens from the Faucet first.');
       return;
     }
     writeContract({

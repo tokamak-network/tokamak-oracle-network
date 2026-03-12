@@ -25,7 +25,7 @@ export function StakingBar({ staked, slashed, minimum, showLabel = true }: Staki
             <span className={cn('font-medium tabular-nums', belowMin ? 'text-rose-400' : 'text-slate-200')}>
               {formatTON(staked)}
             </span>{' '}
-            TON
+            TOKAMAK
           </span>
           {slashed > 0n && (
             <span className="text-rose-400/80 tabular-nums">
@@ -57,7 +57,7 @@ export function StakingBar({ staked, slashed, minimum, showLabel = true }: Staki
 
       {showLabel && belowMin && (
         <p className="text-[10px] text-rose-400">
-          Below minimum stake ({formatTON(minStake)} TON)
+          Below minimum stake ({formatTON(minStake)} TOKAMAK)
         </p>
       )}
     </div>

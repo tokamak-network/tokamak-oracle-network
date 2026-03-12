@@ -16,7 +16,7 @@ contract CreateRequestTest is Test {
     MockTON ton;
 
     address user = address(0x123);
-    uint256 REGISTRATION_FEE = 100 * 10**18;
+    uint256 REGISTRATION_FEE = 10 * 10**18;
 
     function setUp() public {
         ton = new MockTON();

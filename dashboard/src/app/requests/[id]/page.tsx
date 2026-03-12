@@ -180,12 +180,12 @@ export default function RequestDetailPage() {
                       Market: {upbitPreset.market}
                     </span>
                     <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800/60 text-slate-400">
-                      Unit: {CANDLE_UNIT_LABELS[upbitPreset.unit as CandleUnit] || `${upbitPreset.unit}분`}
+                      Unit: {CANDLE_UNIT_LABELS[upbitPreset.unit as CandleUnit] || `${upbitPreset.unit}m`}
                     </span>
                     <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800/60 text-slate-400">
                       {upbitPreset.usePreviousCloseAsTarget
                         ? 'Target: Previous Close'
-                        : `Target: ₩${upbitPreset.targetPrice.toLocaleString('ko-KR')}`}
+                        : `Target: ₩${upbitPreset.targetPrice.toLocaleString('en-US')}`}
                     </span>
                   </div>
                 </div>
@@ -301,9 +301,9 @@ export default function RequestDetailPage() {
             <div className="p-3 rounded-lg bg-slate-900/40 border border-slate-800/40">
               <p className="text-[10px] text-slate-500 leading-relaxed">
                 <Info className="w-3 h-3 inline mr-1 text-slate-400" />
-                구독 시 콜백 컨트랙트 주소가 필요합니다. 구독료: 1 TON/일.
-                Finalize 시 수수료가 차감되며 설계자와 에이전트에게 50:50으로
-                분배됩니다.
+                A callback contract address is required for subscription. Fee: 1 TOKAMAK/day.
+                On finalization, the fee is deducted and split 50:50 between the designer and agents.
+                
               </p>
             </div>
 
@@ -426,13 +426,13 @@ function UpbitReferencePriceCard({
         </div>
         <div className="p-3 rounded-lg bg-slate-900/50 border border-slate-800/50 text-xs text-slate-400 leading-relaxed">
           <p>
-            이 오라클은{' '}
+            This oracle compares the close price of the{' '}
             <span className="text-slate-200 font-medium">
-              {CANDLE_UNIT_LABELS[preset.unit as CandleUnit] || `${preset.unit}분봉`}
+              {CANDLE_UNIT_LABELS[preset.unit as CandleUnit] || `${preset.unit}m candle`}
             </span>{' '}
-            캔들 마감 후, 종가를{' '}
-            <span className="text-brand font-semibold">직전 캔들 종가</span>와 비교하여
-            판정합니다.
+            candle after it closes against the{' '}
+            <span className="text-brand font-semibold">previous candle close price</span>{' '}
+            to determine the result.
           </p>
         </div>
       </div>
@@ -464,7 +464,7 @@ function UpbitReferencePriceCard({
                 Reference (Prev Close)
               </p>
               <p className="text-sm font-bold text-brand tabular-nums">
-                ₩{referenceData.previousClose.toLocaleString('ko-KR')}
+                ₩{referenceData.previousClose.toLocaleString('en-US')}
               </p>
             </div>
 
@@ -498,7 +498,7 @@ function UpbitReferencePriceCard({
                   ? 'text-emerald-400'
                   : 'text-rose-400',
               )}>
-                ₩{referenceData.currentClose.toLocaleString('ko-KR')}
+                ₩{referenceData.currentClose.toLocaleString('en-US')}
               </p>
             </div>
           </div>
@@ -507,8 +507,8 @@ function UpbitReferencePriceCard({
           <div className="p-3 rounded-lg bg-slate-900/40 border border-slate-800/40 flex items-center justify-between">
             <div className="text-[10px] text-slate-500">
               {referenceData.currentClose >= referenceData.previousClose
-                ? `₩${referenceData.currentClose.toLocaleString('ko-KR')} ≥ ₩${referenceData.previousClose.toLocaleString('ko-KR')}`
-                : `₩${referenceData.currentClose.toLocaleString('ko-KR')} < ₩${referenceData.previousClose.toLocaleString('ko-KR')}`}
+                ? `₩${referenceData.currentClose.toLocaleString('en-US')} ≥ ₩${referenceData.previousClose.toLocaleString('en-US')}`
+                : `₩${referenceData.currentClose.toLocaleString('en-US')} < ₩${referenceData.previousClose.toLocaleString('en-US')}`}
             </div>
             <span
               className={cn(
@@ -529,7 +529,7 @@ function UpbitReferencePriceCard({
         </div>
       ) : (
         <div className="p-3 rounded-lg bg-slate-900/50 border border-slate-800/50 text-xs text-slate-500">
-          기준 가격 데이터를 불러올 수 없습니다. 캔들이 아직 마감되지 않았을 수 있습니다.
+          Unable to load reference price data. The candle may not have closed yet.
         </div>
       )}
     </div>
@@ -551,7 +551,7 @@ function SubscribeForm({ requestId }: { requestId: number }) {
         type="text"
         value={callbackAddr}
         onChange={(e) => setCallbackAddr(e.target.value)}
-        placeholder="콜백 컨트랙트 주소 (0x...)"
+        placeholder="Callback contract address (0x...)"
         className="w-full px-3 py-2 rounded-lg bg-slate-900/60 border border-slate-800/50 text-xs text-slate-300 placeholder:text-slate-600 focus:outline-none focus:border-brand/40"
       />
       <button

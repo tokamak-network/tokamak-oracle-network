@@ -99,6 +99,7 @@ contract Deploy is Script {
         rewardPool.setAuthorizedDepositor(address(disputeResolution), true);
         rewardPool.setAuthorizedDepositor(address(livenessMonitor), true);
         rewardPool.setAuthorizedDepositor(address(oracleRequestManager), true);
+        rewardPool.setAuthorizedDepositor(address(oracleBattle), true);
 
         // LivenessMonitor: authorize OracleRequestManager to record activity
         livenessMonitor.setAuthorizedCaller(address(oracleRequestManager), true);

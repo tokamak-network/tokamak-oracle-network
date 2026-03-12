@@ -145,10 +145,10 @@ contract IntegrationTest is TestSetup {
 
     /// @notice Test E2E: create → subscribe → submit → finalize → reward distribution → claim
     function test_e2e_subscription_reward_distribution() public {
-        // 1. Create oracle request (100 TON → treasury)
+        // 1. Create oracle request (10 TON → treasury)
         uint256 treasuryBefore = rewardPool.pendingTreasuryReward();
         uint256 requestId = _createTestRequest();
-        assertEq(rewardPool.pendingTreasuryReward() - treasuryBefore, 100 ether);
+        assertEq(rewardPool.pendingTreasuryReward() - treasuryBefore, 10 ether);
 
         // 2. Two subscribers register with callback contracts
         IntegrationCallbackTarget cb1 = new IntegrationCallbackTarget();
@@ -219,8 +219,8 @@ contract IntegrationTest is TestSetup {
     // --- Helpers ---
 
     function _createTestRequest() internal returns (uint256) {
-        ton.mint(address(this), 100 ether);
-        ton.approve(address(oracleRequestManager), 100 ether);
+        ton.mint(address(this), 10 ether);
+        ton.approve(address(oracleRequestManager), 10 ether);
         return oracleRequestManager.createRequest(
             "ipfs://query", keccak256("test"), IOracleRequestManager.ResponseFormat.YesNo, 4, block.timestamp, block.timestamp + 300, 3600
         );

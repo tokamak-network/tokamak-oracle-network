@@ -63,11 +63,56 @@ const config: Config = {
       animation: {
         'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
         'glow': 'glow 2s ease-in-out infinite alternate',
+        'battle-float': 'battleFloat 3s ease-in-out infinite',
+        'battle-entrance': 'battleEntrance 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards',
+        'vs-pulse': 'vsPulse 1.5s ease-in-out infinite',
+        'coin-spin': 'coinSpin 2s linear infinite',
+        'bar-fill': 'barFill 1s ease-out forwards',
+        'fade-in': 'fadeIn 0.4s ease-out forwards',
+        'count-pop': 'countPop 0.3s ease-out',
+        'shimmer': 'shimmer 2s linear infinite',
+        'spark': 'spark 0.6s ease-out forwards',
       },
       keyframes: {
         glow: {
           '0%': { boxShadow: '0 0 5px rgba(139, 92, 246, 0.3)' },
           '100%': { boxShadow: '0 0 20px rgba(139, 92, 246, 0.6)' },
+        },
+        battleFloat: {
+          '0%, 100%': { transform: 'translateY(0px)' },
+          '50%': { transform: 'translateY(-3px)' },
+        },
+        battleEntrance: {
+          '0%': { opacity: '0', transform: 'translateY(20px) scale(0.95)' },
+          '100%': { opacity: '1', transform: 'translateY(0) scale(1)' },
+        },
+        vsPulse: {
+          '0%, 100%': { transform: 'scale(1)', opacity: '0.7' },
+          '50%': { transform: 'scale(1.15)', opacity: '1' },
+        },
+        coinSpin: {
+          '0%': { transform: 'rotateY(0deg)' },
+          '100%': { transform: 'rotateY(360deg)' },
+        },
+        barFill: {
+          '0%': { width: '0%' },
+          '100%': { width: 'var(--fill-width, 100%)' },
+        },
+        fadeIn: {
+          '0%': { opacity: '0' },
+          '100%': { opacity: '1' },
+        },
+        countPop: {
+          '0%': { transform: 'scale(1.3)', opacity: '0.7' },
+          '100%': { transform: 'scale(1)', opacity: '1' },
+        },
+        shimmer: {
+          '0%': { backgroundPosition: '-200% 0' },
+          '100%': { backgroundPosition: '200% 0' },
+        },
+        spark: {
+          '0%': { transform: 'scale(0) rotate(0deg)', opacity: '1' },
+          '100%': { transform: 'scale(1) rotate(180deg)', opacity: '0' },
         },
       },
       borderRadius: {

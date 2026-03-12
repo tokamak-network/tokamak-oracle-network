@@ -1,6 +1,6 @@
 import type { AgentConfig } from '../types/agent.js';
 import { AgentState } from '../types/agent.js';
-import type { QueryDocument } from '../types/oracle.js';
+import type { QueryDocument, ResponseFormatType } from '../types/oracle.js';
 import { ContractClient } from '../chain/ContractClient.js';
 import { EventListener } from '../chain/EventListener.js';
 import { P2PNode } from '../p2p/Node.js';
@@ -82,6 +82,27 @@ export class Agent {
     await this.p2pNode.start();
     this.p2pNode.onMessage((topic, msg) => this.messageHandler.handleMessage(topic, msg));
 
+    // 1.5. Resolve on-chain agentId from IdentityRegistry
+    try {
+      const onChainId = await this.contractClient.getAgentIdByAddress(this.contractClient.account.address);
+      if (Number(onChainId) !== this.config.agentId) {
+        logger.warn(
+          { configAgentId: this.config.agentId, onChainAgentId: Number(onChainId) },
+          'AGENT_ID mismatch — overriding with on-chain value',
+        );
+        this.config.agentId = Number(onChainId);
+        this.judgmentEngine = new JudgmentEngine(
+          this.inferenceProvider,
+          this.contractClient,
+          this.p2pNode,
+          this.messageHandler,
+          this.config.agentId,
+        );
+      }
+    } catch (err) {
+      logger.error({ err }, 'Failed to resolve on-chain agentId — using configured value');
+    }
+
     // 2. Start event listeners
     this.setupEventListeners();
 
@@ -152,12 +173,15 @@ export class Agent {
             'Syncing pending request',
           );
 
+          const responseFormat = Number(req.responseFormat ?? (req as any)[9]);
+
           // Re-use the same handling logic as new event
           await this.handleNewRequest({
             requestId,
             queryURI,
             quorumRequired,
             startTime,
+            responseFormat,
           });
 
           syncedCount++;
@@ -197,6 +221,8 @@ export class Agent {
     const queryURI: string = event.queryURI;
     const quorumRequired = Number(event.quorumRequired);
     const startTime = Number(event.startTime);
+    // responseFormat: 0 = YesNo, 1 = UpDown (from on-chain enum)
+    const responseFormat = event.responseFormat !== undefined ? Number(event.responseFormat) : undefined;
 
     const now = Math.floor(Date.now() / 1000);
     const delay = startTime - now;
@@ -207,20 +233,20 @@ export class Agent {
         'Request scheduled for future execution. Waiting...',
       );
       setTimeout(() => {
-        this.executeTask(requestId, queryURI, quorumRequired).catch((err) => {
+        this.executeTask(requestId, queryURI, quorumRequired, responseFormat).catch((err) => {
           logger.error({ err, requestId: Number(requestId) }, 'Scheduled task execution failed');
         });
       }, delay * 1000);
     } else {
-      await this.executeTask(requestId, queryURI, quorumRequired);
+      await this.executeTask(requestId, queryURI, quorumRequired, responseFormat);
     }
   }
 
-  private async executeTask(requestId: bigint, queryURI: string, quorumRequired: number): Promise<void> {
-    logger.info({ requestId: Number(requestId), queryURI, quorumRequired }, 'Executing oracle request');
+  private async executeTask(requestId: bigint, queryURI: string, quorumRequired: number, onChainResponseFormat?: number): Promise<void> {
+    logger.info({ requestId: Number(requestId), queryURI, quorumRequired, onChainResponseFormat }, 'Executing oracle request');
 
-    // Fetch query document
-    const queryDocument = await this.fetchQueryDocument(queryURI);
+    // Fetch query document (pass on-chain responseFormat for plain-text queryURIs)
+    const queryDocument = await this.fetchQueryDocument(queryURI, onChainResponseFormat);
     if (!queryDocument) {
       logger.error({ requestId: Number(requestId), queryURI }, 'Failed to fetch query document');
       return;
@@ -270,12 +296,13 @@ export class Agent {
       );
 
       try {
-        // Fetch the request from chain to get queryURI and quorumRequired
+        // Fetch the request from chain to get queryURI, quorumRequired, and responseFormat
         const onChainRequest = await this.contractClient.getRequest(requestId);
         const queryURI: string = onChainRequest.queryURI ?? (onChainRequest as any)[3];
         const quorumRequired: number = Number(onChainRequest.quorumRequired ?? (onChainRequest as any)[4]);
+        const chainResponseFormat: number = Number(onChainRequest.responseFormat ?? (onChainRequest as any)[9]);
 
-        const queryDocument = await this.fetchQueryDocument(queryURI);
+        const queryDocument = await this.fetchQueryDocument(queryURI, chainResponseFormat);
         if (queryDocument) {
           const { resultHash, resultBytes, signature } = await this.judgmentEngine.executeJudgment(
             requestId,
@@ -391,8 +418,19 @@ export class Agent {
     }
   }
 
-  private async fetchQueryDocument(queryURI: string): Promise<QueryDocument | null> {
+  /**
+   * Parse queryURI into a QueryDocument.
+   *
+   * @param queryURI       — The raw queryURI from the on-chain request (JSON string, IPFS URI, or plain text)
+   * @param onChainFormat  — The on-chain ResponseFormat enum value (0 = YesNo, 1 = UpDown).
+   *                         Used as fallback when queryURI is plain text.
+   */
+  private async fetchQueryDocument(queryURI: string, onChainFormat?: number): Promise<QueryDocument | null> {
     try {
+      // Map on-chain enum to string type
+      const formatFromChain: ResponseFormatType | undefined =
+        onChainFormat === 0 ? 'YES_NO' : onChainFormat === 1 ? 'UP_DOWN' : undefined;
+
       // Handle IPFS URIs — convert to HTTP gateway
       let url = queryURI;
       if (url.startsWith('ipfs://')) {
@@ -422,8 +460,9 @@ export class Agent {
           };
         }
 
-        // Structured query with responseFormat (required: YES_NO | UP_DOWN)
-        if (!parsed.responseFormat) {
+        // Structured query with responseFormat (from JSON or fallback to on-chain)
+        const resolvedFormat = (parsed.responseFormat as ResponseFormatType) || formatFromChain;
+        if (!resolvedFormat) {
           logger.error({ queryURI }, 'queryURI missing required responseFormat field');
           return null;
         }
@@ -431,7 +470,7 @@ export class Agent {
         return {
           version: parsed.version || '1.0',
           prompt: parsed.prompt || queryURI,
-          responseFormat: parsed.responseFormat as 'YES_NO' | 'UP_DOWN',
+          responseFormat: resolvedFormat,
           model: {
             name: this.config.ai.model,
             temperature: 0,
@@ -440,8 +479,22 @@ export class Agent {
         };
       }
 
-      // Plain text query — must have responseFormat, reject if missing
-      logger.error({ queryURI }, 'Plain text queryURI not supported — use JSON with responseFormat');
+      // Plain text query — use on-chain responseFormat if available
+      if (formatFromChain) {
+        logger.info({ queryURI: queryURI.slice(0, 100), responseFormat: formatFromChain }, 'Plain text queryURI — using on-chain responseFormat');
+        return {
+          version: '1.0',
+          prompt: queryURI,
+          responseFormat: formatFromChain,
+          model: {
+            name: this.config.ai.model,
+            temperature: 0,
+            seed: 42,
+          },
+        };
+      }
+
+      logger.error({ queryURI }, 'Plain text queryURI not supported — no responseFormat available');
       return null;
     } catch (err) {
       logger.error({ err, queryURI }, 'Failed to fetch query document');

@@ -35,8 +35,8 @@ export function useSubscription() {
   };
 
   /**
-   * Deposit TON credits for subscription fee payment.
-   * Requires prior approval of TON to OracleRequestManager.
+   * Deposit TOKAMAK credits for subscription fee payment.
+   * Requires prior approval of TOKAMAK to OracleRequestManager.
    */
   const depositCredits = (requestId: number, amount: string) => {
     writeContract({
@@ -49,7 +49,7 @@ export function useSubscription() {
   };
 
   /**
-   * Withdraw remaining TON credits.
+   * Withdraw remaining TOKAMAK credits.
    */
   const withdrawCredits = (requestId: number, amount: string) => {
     writeContract({
@@ -62,7 +62,7 @@ export function useSubscription() {
   };
 
   /**
-   * Approve TON tokens for credit deposits.
+   * Approve TOKAMAK tokens for credit deposits.
    */
   const approveForCredits = (amount: string) => {
     writeContract({

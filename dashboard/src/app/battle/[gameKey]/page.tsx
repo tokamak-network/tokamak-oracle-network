@@ -3,13 +3,13 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { 
-  ArrowLeft, 
-  Users, 
-  Clock, 
-  Coins, 
-  Shield, 
-  TrendingUp, 
+import {
+  ArrowLeft,
+  Users,
+  Clock,
+  Coins,
+  Shield,
+  TrendingUp,
   TrendingDown,
   Play,
   CheckCircle,
@@ -21,62 +21,111 @@ import {
   Copy,
   Swords,
   Timer,
-  X as TwitterIcon
+  X as TwitterIcon,
+  Sparkles,
+  Flame,
+  Zap,
 } from 'lucide-react';
 import { Hex, parseEther } from 'viem';
 import { useAccount, useBalance } from 'wagmi';
+import { contracts } from '@/config/contracts';
 import { useOffchainBattle, useOffchainBattleGame } from '@/hooks/useOffchainBattle';
-import { useOnchainBattle, useOnchainBattleGame, useBattleRewards } from '@/hooks/useOnchainBattle';
+import { saveOffchainGame } from '@/lib/battleStorage';
+import { useOnchainBattle, useOnchainBattleGame, useBattleRewards, useOracleRequestStatus, useFinalizeAndDistribute, REQUEST_STATUS_NAMES } from '@/hooks/useOnchainBattle';
 import { formatGameKey, generateGameURL } from '@/lib/battleSigning';
 import { formatTimestamp } from '@/lib/format';
 import { shortenAddress, cn } from '@/lib/utils';
 import { GameShareCard } from '@/components/battle/GameShareCard';
+import { BattlePredictionSelector } from '@/components/battle/BattlePredictionSelector';
+import { BattlePredictionBar } from '@/components/battle/BattlePredictionBar';
+import { BattlePrizePool } from '@/components/battle/BattlePrizePool';
+import { BattleCountdown } from '@/components/battle/BattleCountdown';
+import { BattleParticipantAvatar } from '@/components/battle/BattleParticipantAvatar';
+import { BattleResultOverlay } from '@/components/battle/BattleResultOverlay';
+import { BattleOddsCard } from '@/components/battle/BattleOddsDisplay';
+import { BattleSpectatorBar } from '@/components/battle/BattleSpectatorBar';
+import { BattleCommentSection } from '@/components/battle/BattleCommentSection';
 
 export default function BattleGamePage() {
   const params = useParams();
   const router = useRouter();
   const gameKey = params.gameKey as Hex;
-  
+
   const { address, isConnected } = useAccount();
   const { data: tonBalance } = useBalance({
     address,
-    token: '0x...' as Hex, // TODO: TON token address
+    token: contracts.mockTON.address as Hex,
   });
 
   // Hooks
-  const { game: offchainGame, loading: offchainLoading } = useOffchainBattleGame(gameKey);
-  const { 
-    joinGame, 
-    isParticipating, 
-    getParticipation, 
+  const { game: offchainGame, loading: offchainLoading, refreshGame } = useOffchainBattleGame(gameKey);
+  const {
+    joinGame,
+    isParticipating,
+    getParticipation,
     isCreator,
-    loading: offchainActionLoading 
+    loading: offchainActionLoading
   } = useOffchainBattle();
-  
-  const { 
-    createAndStartBattle, 
+
+  const {
+    createAndStartBattle,
     getNonce,
-    loading: onchainLoading, 
-    confirming: onchainConfirming 
+    findGameIdByKey,
+    loading: onchainLoading,
+    confirming: onchainConfirming
   } = useOnchainBattle();
 
-  const { 
-    game: onchainGame, 
-    loading: onchainGameLoading 
-  } = useOnchainBattleGame(offchainGame?.onchainGameId ?? null);
+  // Resolved on-chain game ID (from offchain state or event log lookup)
+  const [resolvedGameId, setResolvedGameId] = useState<number | null>(null);
+
+  // Auto-resolve onchainGameId when offchain state doesn't have it
+  useEffect(() => {
+    if (offchainGame?.onchainGameId != null) {
+      setResolvedGameId(offchainGame.onchainGameId);
+      return;
+    }
+    // Offchain game exists but no onchainGameId — look up from on-chain events
+    if (offchainGame && !offchainGame.onchainGameId) {
+      findGameIdByKey(gameKey).then((id) => {
+        if (id !== null) {
+          // Found on-chain — update offchain state so we don't look up again
+          const updated = { ...offchainGame, status: 'STARTED' as const, onchainGameId: id };
+          saveOffchainGame(updated);
+          setResolvedGameId(id);
+        }
+      });
+    }
+  }, [offchainGame, gameKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const {
+    game: onchainGame,
+    loading: onchainGameLoading
+  } = useOnchainBattleGame(resolvedGameId);
 
   const {
     pendingRewards,
     claimRewards,
     loading: rewardsLoading
-  } = useBattleRewards(offchainGame?.onchainGameId ?? null);
+  } = useBattleRewards(resolvedGameId);
+
+  // Oracle request tracking
+  const oracleRequestId = onchainGame?.oracleRequestId ?? null;
+  const { info: oracleInfo } = useOracleRequestStatus(oracleRequestId);
+  const {
+    finalizeResult,
+    distributeRewards,
+    loading: settlementLoading,
+    confirming: settlementConfirming,
+  } = useFinalizeAndDistribute();
 
   // State
   const [selectedPrediction, setSelectedPrediction] = useState<boolean | null>(null);
   const [showJoinForm, setShowJoinForm] = useState(false);
   const [copied, setCopied] = useState(false);
   const [userNonce, setUserNonce] = useState<bigint | null>(null);
+  const [nonceLoading, setNonceLoading] = useState(false);
   const [showShareCard, setShowShareCard] = useState(false);
+  const [showResult, setShowResult] = useState<'win' | 'lose' | null>(null);
 
   // Get user participation
   const participation = useMemo(() => {
@@ -84,29 +133,45 @@ export default function BattleGamePage() {
     return getParticipation(gameKey);
   }, [address, offchainGame, gameKey, getParticipation]);
 
-  const isUserCreator = useMemo(() => {
-    return isCreator(gameKey);
-  }, [isCreator, gameKey]);
+  const isUserCreator = useMemo(() => isCreator(gameKey), [isCreator, gameKey, offchainGame]);
+  const isUserParticipating = useMemo(() => isParticipating(gameKey), [isParticipating, gameKey, offchainGame]);
 
-  const isUserParticipating = useMemo(() => {
-    return isParticipating(gameKey);
-  }, [isParticipating, gameKey]);
+  // Predictions counts
+  const { yesCount, noCount } = useMemo(() => {
+    if (!offchainGame) return { yesCount: 0, noCount: 0 };
+    const yes = offchainGame.participants.filter(p => p.prediction).length;
+    return { yesCount: yes, noCount: offchainGame.participants.length - yes };
+  }, [offchainGame]);
 
-  // Load user nonce on mount
+  // Check if user has enough TOKAMAK to participate
+  const hasSufficientBalance = useMemo(() => {
+    if (!offchainGame || !tonBalance) return false;
+    return tonBalance.value >= offchainGame.betAmount;
+  }, [offchainGame, tonBalance]);
+
+  // Load user nonce on mount (fallback to 0n if contract read fails)
   useEffect(() => {
     if (address) {
-      getNonce(address).then(setUserNonce);
+      setNonceLoading(true);
+      getNonce(address)
+        .then(nonce => setUserNonce(nonce ?? 0n))
+        .catch(() => setUserNonce(0n))
+        .finally(() => setNonceLoading(false));
     }
   }, [address, getNonce]);
 
   if (offchainLoading) {
     return (
-      <div className="max-w-4xl mx-auto space-y-6">
-        <div className="glass-card p-8 animate-pulse">
+      <div className="max-w-5xl mx-auto space-y-6">
+        <div className="glass-card p-8 animate-pulse rounded-xl">
           <div className="space-y-4">
-            <div className="h-6 bg-slate-700 rounded w-1/2" />
-            <div className="h-4 bg-slate-800 rounded w-3/4" />
-            <div className="h-4 bg-slate-800 rounded w-1/4" />
+            <div className="h-8 bg-slate-700/50 rounded w-1/2" />
+            <div className="h-5 bg-slate-800/50 rounded w-3/4" />
+            <div className="flex gap-4 mt-6">
+              <div className="h-20 bg-slate-800/50 rounded-xl flex-1" />
+              <div className="h-20 bg-slate-800/50 rounded-xl flex-1" />
+              <div className="h-20 bg-slate-800/50 rounded-xl flex-1" />
+            </div>
           </div>
         </div>
       </div>
@@ -115,49 +180,63 @@ export default function BattleGamePage() {
 
   if (!offchainGame) {
     return (
-      <div className="max-w-4xl mx-auto">
-        <div className="glass-card p-8 text-center">
-          <Swords className="w-12 h-12 text-slate-600 mx-auto mb-4" />
-          <h2 className="text-xl font-semibold text-slate-300 mb-2">
-            게임을 찾을 수 없습니다
+      <div className="max-w-5xl mx-auto">
+        <div className="glass-card p-12 text-center battle-bg-gradient rounded-xl">
+          <Swords className="w-16 h-16 text-slate-600 mx-auto mb-4" />
+          <h2 className="text-2xl font-bold text-slate-300 mb-2">
+            Game not found
           </h2>
-          <p className="text-slate-500 mb-4">
-            요청한 게임이 존재하지 않거나 삭제되었습니다.
+          <p className="text-slate-500 mb-6">
+            The requested game does not exist or has been deleted.
           </p>
-          <Link href="/battle" className="btn-primary">
-            게임 목록으로 돌아가기
+          <Link href="/battle" className="btn-primary inline-flex items-center gap-2">
+            <ArrowLeft className="w-4 h-4" />
+            Back to Game List
           </Link>
         </div>
       </div>
     );
   }
 
-  // Handle join game
+  // Handle join game (Approve & Ready)
   const handleJoinGame = async () => {
-    if (!address || !userNonce || selectedPrediction === null) return;
+    if (!address) {
+      alert('Please connect your wallet');
+      return;
+    }
+    if (selectedPrediction === null) {
+      alert('Please select a prediction');
+      return;
+    }
 
-    const success = await joinGame(gameKey, selectedPrediction, userNonce);
+    const nonce = userNonce ?? 0n;
+
+    const success = await joinGame(gameKey, selectedPrediction, nonce);
     if (success) {
       setShowJoinForm(false);
       setSelectedPrediction(null);
-      // Reload nonce for future use
-      getNonce(address).then(setUserNonce);
+      // Explicitly refresh game data so prize pool / participant list updates
+      await refreshGame();
+      getNonce(address)
+        .then(n => setUserNonce(n ?? 0n))
+        .catch(() => setUserNonce(0n));
+    } else {
+      alert('Failed to join. Please try again.');
     }
   };
 
-  // Handle start game (for creators)
+  // Handle start game
   const handleStartGame = async () => {
     if (!offchainGame || !address) return;
 
-    // Validate all participants have signatures
     const allSigned = offchainGame.participants.every(p => p.signature);
-    if (!allSigned) {
-      alert('모든 참가자가 서명을 완료해야 합니다');
+    const allPermits = offchainGame.participants.every(p => p.permitSignature);
+    if (!allSigned || !allPermits) {
+      alert('All participants must complete Approve & Ready');
       return;
     }
 
     try {
-      // Prepare contract parameters
       const params = {
         gameKey: offchainGame.gameKey,
         prompt: offchainGame.prompt,
@@ -172,22 +251,39 @@ export default function BattleGamePage() {
         gameKey: offchainGame.gameKey,
         participant: p.address,
         prediction: p.prediction,
-        nonce: BigInt(0), // Will be filled with actual nonce
+        nonce: BigInt(p.nonce ?? '0'),
         deadline: offchainGame.deadline,
       }));
 
       const signatures = offchainGame.participants.map(p => p.signature!);
 
-      const gameId = await createAndStartBattle(params, participations, signatures);
-      
+      const permits = offchainGame.participants.map(p => ({
+        deadline: BigInt(p.permitSignature!.deadline),
+        v: p.permitSignature!.v,
+        r: p.permitSignature!.r,
+        s: p.permitSignature!.s,
+      }));
+
+      const gameId = await createAndStartBattle(params, participations, signatures, permits);
+
       if (gameId !== null) {
-        // Update offchain game with onchain ID
-        // This would need to be implemented in the storage layer
-        alert('게임이 성공적으로 시작되었습니다!');
+        // Update offchain game state to reflect on-chain start
+        const updatedGame = { ...offchainGame, status: 'STARTED' as const, onchainGameId: gameId };
+        saveOffchainGame(updatedGame);
+        await refreshGame();
+        alert('Game started successfully!');
+      } else {
+        alert('Failed to start game (could not retrieve game ID)');
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error('Failed to start game:', error);
-      alert('게임 시작에 실패했습니다');
+      // Extract revert reason from contract error
+      const reason = error?.shortMessage
+        || error?.cause?.shortMessage
+        || error?.cause?.reason
+        || error?.message
+        || 'Unknown error';
+      alert(`Failed to start game:\n${reason}`);
     }
   };
 
@@ -207,496 +303,860 @@ export default function BattleGamePage() {
   const shareToTwitter = () => {
     const url = generateGameURL(gameKey);
     const text = encodeURIComponent(
-      `🎯 Oracle Battle에 참여하세요!\n\n"${offchainGame.prompt}"\n\n💰 베팅: ${Number(offchainGame.betAmount) / 1e18} TON\n⏰ 실행: ${new Date(Number(offchainGame.executeAt) * 1000).toLocaleDateString()}\n\n${offchainGame.responseFormat === 0 ? 'YES/NO' : 'UP/DOWN'} 예측으로 상금을 나눠가져요!\n\n#OracleBattle #Tokamak #DeFi\n\n${url}`
+      `🎯 Join the Oracle Battle!\n\n"${offchainGame.prompt}"\n\n💰 Bet: ${Number(offchainGame.betAmount) / 1e18} TOKAMAK\n⏰ Execute: ${new Date(Number(offchainGame.executeAt) * 1000).toLocaleDateString()}\n\nPredict ${offchainGame.responseFormat === 0 ? 'YES/NO' : 'UP/DOWN'} and share the prize!\n\n#OracleBattle #Tokamak #DeFi\n\n${url}`
     );
     window.open(`https://twitter.com/intent/tweet?text=${text}`, '_blank');
   };
 
-  const formatResponseFormat = (format: 0 | 1) => {
-    return format === 0 ? 'YES/NO' : 'UP/DOWN';
-  };
+  const formatResponseFormat = (format: 0 | 1) =>
+    format === 0 ? 'YES/NO' : 'UP/DOWN';
 
   const getPredictionLabel = (prediction: boolean) => {
-    if (offchainGame.responseFormat === 0) {
-      return prediction ? 'YES' : 'NO';
-    } else {
-      return prediction ? 'UP' : 'DOWN';
-    }
+    if (offchainGame.responseFormat === 0) return prediction ? 'YES' : 'NO';
+    return prediction ? 'UP' : 'DOWN';
   };
 
-  const getPredictionColor = (prediction: boolean) => {
-    return prediction 
+  const getPredictionColor = (prediction: boolean) =>
+    prediction
       ? 'text-emerald-400 border-emerald-500/20 bg-emerald-500/10'
       : 'text-rose-400 border-rose-500/20 bg-rose-500/10';
-  };
 
   const getStatusDisplay = () => {
     if (onchainGame) {
       switch (onchainGame.status) {
-        case 0: return { label: '진행 중', icon: Eye, color: 'text-amber-400' };
-        case 1: return { label: '완료', icon: Trophy, color: 'text-emerald-400' };
-        case 2: return { label: '실패', icon: AlertTriangle, color: 'text-rose-400' };
+        case 0: return { label: 'In Progress', icon: Eye, color: 'text-amber-400', bg: 'bg-amber-500/10 border-amber-500/20' };
+        case 1: return { label: 'Completed', icon: Trophy, color: 'text-emerald-400', bg: 'bg-emerald-500/10 border-emerald-500/20' };
+        case 2: return { label: 'Failed', icon: AlertTriangle, color: 'text-rose-400', bg: 'bg-rose-500/10 border-rose-500/20' };
       }
     }
-    
+
     switch (offchainGame.status) {
-      case 'RECRUITING': return { label: '모집 중', icon: Users, color: 'text-blue-400' };
-      case 'READY': return { label: '시작 가능', icon: Play, color: 'text-emerald-400' };
-      case 'STARTED': return { label: '진행 중', icon: Eye, color: 'text-amber-400' };
-      default: return { label: '알 수 없음', icon: AlertTriangle, color: 'text-slate-400' };
+      case 'RECRUITING': return { label: 'Recruiting', icon: Users, color: 'text-blue-400', bg: 'bg-blue-500/10 border-blue-500/20' };
+      case 'READY': return { label: 'Ready', icon: Play, color: 'text-emerald-400', bg: 'bg-emerald-500/10 border-emerald-500/20' };
+      case 'STARTED': return { label: 'In Progress', icon: Eye, color: 'text-amber-400', bg: 'bg-amber-500/10 border-amber-500/20' };
+      default: return { label: 'Unknown', icon: AlertTriangle, color: 'text-slate-400', bg: 'bg-slate-500/10 border-slate-500/20' };
     }
   };
 
   const status = getStatusDisplay();
   const StatusIcon = status.icon;
+  const canStartGame = isUserCreator &&
+    offchainGame.status === 'RECRUITING' &&
+    offchainGame.participants.length >= 2 &&
+    offchainGame.participants.every(p => p.signature && p.permitSignature);
 
-  // Check if game can be started
-  const canStartGame = isUserCreator && 
-                      offchainGame.status === 'RECRUITING' && 
-                      offchainGame.participants.length >= 2 &&
-                      offchainGame.participants.every(p => p.signature);
+  const totalPool = (Number(offchainGame.betAmount) * offchainGame.participants.length) / 1e18;
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
-      {/* Header */}
-      <div className="flex items-center gap-4">
-        <Link
-          href="/battle"
-          className="p-2 rounded-lg hover:bg-slate-800/60 transition-colors"
-        >
-          <ArrowLeft className="w-4 h-4 text-slate-400" />
-        </Link>
-        <div className="flex-1">
-          <div className="flex items-center gap-3 mb-1">
-            <h1 className="page-title">Oracle Battle</h1>
-            <span className={cn(
-              'inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium',
-              status.color === 'text-blue-400' ? 'bg-blue-500/10 border border-blue-500/20' :
-              status.color === 'text-emerald-400' ? 'bg-emerald-500/10 border border-emerald-500/20' :
-              status.color === 'text-amber-400' ? 'bg-amber-500/10 border border-amber-500/20' :
-              'bg-slate-500/10 border border-slate-500/20',
-              status.color
-            )}>
-              <StatusIcon className="w-3 h-3" />
-              {status.label}
-            </span>
+    <div className="max-w-5xl mx-auto space-y-6">
+      {/* Result Overlay */}
+      <BattleResultOverlay
+        result={showResult}
+        rewardAmount={pendingRewards ? Number(pendingRewards) / 1e18 : undefined}
+        onClose={() => setShowResult(null)}
+      />
+
+      {/* ===== ARENA HEADER ===== */}
+      <div className="relative overflow-hidden rounded-2xl border border-slate-700/30">
+        <div className="absolute inset-0 battle-bg-gradient" />
+        <div className="absolute inset-0 bg-gradient-to-b from-transparent to-[#07070d]/60" />
+
+        <div className="relative z-10 p-6 md:p-8">
+          {/* Back + Status */}
+          <div className="flex items-center justify-between mb-4">
+            <Link
+              href="/battle"
+              className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-900/60 border border-slate-700/30 text-slate-400 hover:text-slate-200 transition-colors text-sm"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              List
+            </Link>
+
+            <div className="flex items-center gap-2">
+              <span className={cn(
+                'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border',
+                status.bg,
+                status.color
+              )}>
+                <StatusIcon className="w-3.5 h-3.5" />
+                {status.label}
+              </span>
+
+              {isUserCreator && (
+                <span className="px-3 py-1.5 rounded-lg text-xs font-bold bg-brand/10 text-brand border border-brand/20">
+                  👑 Creator
+                </span>
+              )}
+              {isUserParticipating && (
+                <span className="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                  ⚔️ Joined
+                </span>
+              )}
+              {!isUserParticipating && isConnected && (
+                <span className="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-500/10 text-slate-400 border border-slate-600/20">
+                  👁 Spectating
+                </span>
+              )}
+            </div>
           </div>
-          <div className="flex items-center gap-3">
-            <span className="text-slate-500 text-sm font-mono">
+
+          {/* Prompt (Hero) */}
+          <h1 className="text-2xl md:text-3xl font-black text-slate-100 leading-tight mb-3">
+            {offchainGame.prompt}
+          </h1>
+
+          {/* Meta row */}
+          <div className="flex flex-wrap items-center gap-3 mb-4">
+            <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-brand/10 text-brand border border-brand/20">
+              {formatResponseFormat(offchainGame.responseFormat)}
+            </span>
+            <span className="text-xs text-slate-500 font-mono">
               {formatGameKey(gameKey)}
             </span>
-            <div className="flex items-center gap-2">
+
+            {/* Share buttons */}
+            <div className="flex items-center gap-2 ml-auto">
               <button
                 onClick={copyGameURL}
                 className={cn(
-                  'flex items-center gap-1 px-2 py-1 rounded-md text-xs transition-all',
-                  copied 
+                  'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all',
+                  copied
                     ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                    : 'bg-slate-800/50 text-slate-400 hover:text-slate-300 border border-slate-700/50'
+                    : 'bg-slate-800/60 text-slate-400 hover:text-slate-300 border border-slate-700/40'
                 )}
               >
-                {copied ? <CheckCircle className="w-3 h-3" /> : <Share2 className="w-3 h-3" />}
-                {copied ? '복사됨' : '공유'}
+                {copied ? <CheckCircle className="w-3.5 h-3.5" /> : <Share2 className="w-3.5 h-3.5" />}
+                {copied ? 'Copied!' : 'Share'}
               </button>
-              
+              <button
+                onClick={shareToTwitter}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#1DA1F2]/10 hover:bg-[#1DA1F2]/20 text-[#1DA1F2] border border-[#1DA1F2]/20 transition-all"
+              >
+                <TwitterIcon className="w-3.5 h-3.5" />
+                Twitter
+              </button>
               <button
                 onClick={() => setShowShareCard(!showShareCard)}
-                className="flex items-center gap-1 px-2 py-1 rounded-md text-xs bg-slate-800/50 text-slate-400 hover:text-slate-300 border border-slate-700/50 transition-all"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800/60 text-slate-400 hover:text-slate-300 border border-slate-700/40 transition-all"
               >
-                {showShareCard ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                {showShareCard ? '닫기' : '더보기'}
+                {showShareCard ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                {showShareCard ? 'Close' : 'More'}
               </button>
             </div>
           </div>
+
+          {/* Quick stats row */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            {[
+              { icon: Coins, label: 'Bet', value: `${Number(offchainGame.betAmount) / 1e18} TOKAMAK`, color: 'text-amber-400' },
+              { icon: Users, label: 'Players', value: `${offchainGame.participants.length}${offchainGame.maxParticipants ? ` / ${offchainGame.maxParticipants}` : ''}`, color: 'text-blue-400' },
+              { icon: Trophy, label: 'Prize Pool', value: `${totalPool.toFixed(1)} TOKAMAK`, color: 'text-emerald-400' },
+              { icon: Clock, label: 'Execute At', value: formatTimestamp(offchainGame.executeAt), color: 'text-slate-300' },
+            ].map((stat, i) => (
+              <div
+                key={i}
+                className="flex items-center gap-2.5 p-3 rounded-xl bg-slate-900/50 border border-slate-800/40 slide-in-up"
+                style={{ animationDelay: `${i * 0.08}s` }}
+              >
+                <div className="p-1.5 rounded-lg bg-slate-800/60">
+                  <stat.icon className={cn('w-4 h-4', stat.color)} />
+                </div>
+                <div>
+                  <p className="text-[10px] text-slate-500 font-medium">{stat.label}</p>
+                  <p className={cn('text-sm font-bold', stat.color)}>{stat.value}</p>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
+
+        <div className="absolute bottom-0 left-0 right-0 h-[2px] battle-border-flow" />
       </div>
 
-      {/* Enhanced Share Card */}
+      {/* Share Card */}
       {showShareCard && (
-        <GameShareCard 
-          game={offchainGame} 
+        <GameShareCard
+          game={offchainGame}
           gameURL={generateGameURL(gameKey)}
           className="animate-in slide-in-from-top-5 duration-200"
         />
       )}
 
-      {/* Main Content */}
+      {/* ===== MAIN CONTENT ===== */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column - Game Details */}
+        {/* Left Column */}
         <div className="lg:col-span-2 space-y-6">
-          {/* Prompt */}
-          <div className="glass-card p-6">
-            <h2 className="text-xl font-semibold text-slate-200 mb-4">
-              {offchainGame.prompt}
-            </h2>
-            
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
-              <div>
-                <span className="text-slate-500">응답 형식</span>
-                <p className="text-slate-300 font-medium">
-                  {formatResponseFormat(offchainGame.responseFormat)}
-                </p>
-              </div>
-              <div>
-                <span className="text-slate-500">베팅 금액</span>
-                <p className="text-slate-300 font-medium">
-                  {Number(offchainGame.betAmount) / 1e18} TON
-                </p>
-              </div>
-              <div>
-                <span className="text-slate-500">실행 시간</span>
-                <p className="text-slate-300 font-medium">
-                  {formatTimestamp(offchainGame.executeAt)}
-                </p>
-              </div>
-              <div>
-                <span className="text-slate-500">참가자</span>
-                <p className="text-slate-300 font-medium">
-                  {offchainGame.participants.length}명
-                  {offchainGame.maxParticipants && ` / ${offchainGame.maxParticipants}명`}
-                </p>
-              </div>
-            </div>
-          </div>
 
-          {/* Join Form */}
-          {!isUserParticipating && !isUserCreator && offchainGame.status === 'RECRUITING' && (
-            <div className="glass-card p-6">
-              <h3 className="text-lg font-semibold text-slate-200 mb-4">
-                게임 참여하기
-              </h3>
-              
-              {!showJoinForm ? (
-                <button
-                  onClick={() => setShowJoinForm(true)}
-                  disabled={!isConnected}
-                  className="btn-primary"
-                >
-                  예측하고 참여하기
-                </button>
-              ) : (
-                <div className="space-y-4">
-                  <div>
-                    <p className="text-sm text-slate-400 mb-3">
-                      당신의 예측을 선택해주세요:
-                    </p>
-                    <div className="flex gap-3">
-                      <button
-                        onClick={() => setSelectedPrediction(true)}
-                        className={cn(
-                          'flex-1 p-4 rounded-lg border text-center transition-all',
-                          selectedPrediction === true
-                            ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-400'
-                            : 'bg-slate-900/50 border-slate-700/50 text-slate-400 hover:bg-slate-800/50'
-                        )}
-                      >
-                        <TrendingUp className="w-6 h-6 mx-auto mb-2" />
-                        <div className="font-medium">
-                          {offchainGame.responseFormat === 0 ? 'YES' : 'UP'}
-                        </div>
-                      </button>
-                      <button
-                        onClick={() => setSelectedPrediction(false)}
-                        className={cn(
-                          'flex-1 p-4 rounded-lg border text-center transition-all',
-                          selectedPrediction === false
-                            ? 'bg-rose-500/10 border-rose-500/40 text-rose-400'
-                            : 'bg-slate-900/50 border-slate-700/50 text-slate-400 hover:bg-slate-800/50'
-                        )}
-                      >
-                        <TrendingDown className="w-6 h-6 mx-auto mb-2" />
-                        <div className="font-medium">
-                          {offchainGame.responseFormat === 0 ? 'NO' : 'DOWN'}
-                        </div>
-                      </button>
-                    </div>
-                  </div>
+          {/* Spectator Bar */}
+          <BattleSpectatorBar
+            game={offchainGame}
+            isParticipating={isUserParticipating}
+            onchainStatus={onchainGame?.status ?? null}
+          />
 
-                  <div className="flex gap-3">
-                    <button
-                      onClick={handleJoinGame}
-                      disabled={selectedPrediction === null || offchainActionLoading || !userNonce}
-                      className="btn-primary flex-1"
-                    >
-                      {offchainActionLoading ? '서명 중...' : '서명하고 참여'}
-                    </button>
-                    <button
-                      onClick={() => {
-                        setShowJoinForm(false);
-                        setSelectedPrediction(null);
-                      }}
-                      className="btn-secondary"
-                    >
-                      취소
-                    </button>
-                  </div>
+          {/* Prediction Distribution */}
+          {offchainGame.participants.length > 0 && (
+            <div className="glass-card p-6 rounded-xl">
+              <div className="flex items-center gap-2 mb-4">
+                <div className="p-1.5 rounded-lg bg-brand/10 border border-brand/20">
+                  <Zap className="w-4 h-4 text-brand" />
                 </div>
-              )}
-
-              {!isConnected && (
-                <p className="text-sm text-slate-500 mt-2">
-                  참여하려면 지갑을 연결해주세요
-                </p>
-              )}
+                <h3 className="text-lg font-bold text-slate-200">Prediction Status</h3>
+                {offchainGame.participants.length >= 4 && (
+                  <span className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-orange-500/10 border border-orange-500/20 text-orange-400 text-[10px] font-bold">
+                    <Flame className="w-3 h-3" /> HOT
+                  </span>
+                )}
+              </div>
+              <BattlePredictionBar
+                yesCount={yesCount}
+                noCount={noCount}
+                responseFormat={offchainGame.responseFormat}
+                size="lg"
+              />
             </div>
           )}
 
-          {/* Creator Actions */}
-          {isUserCreator && offchainGame.status === 'RECRUITING' && (
-            <div className="glass-card p-6">
-              <h3 className="text-lg font-semibold text-slate-200 mb-4">
-                게임 관리
-              </h3>
-              
+          {/* Odds Card */}
+          <BattleOddsCard
+            yesCount={yesCount}
+            noCount={noCount}
+            betAmount={Number(offchainGame.betAmount) / 1e18}
+            responseFormat={offchainGame.responseFormat}
+            selectedPrediction={participation?.prediction ?? selectedPrediction}
+          />
+
+          {/* Countdown */}
+          <BattleCountdown
+            executeAt={offchainGame.executeAt}
+            variant="card"
+          />
+
+          {/* Approve & Ready Form — for anyone (creator included) who hasn't participated yet */}
+          {!isUserParticipating && offchainGame.status === 'RECRUITING' && (
+            <div className="glass-card p-6 rounded-xl overflow-hidden relative">
+              {/* Background accent */}
+              <div className="absolute inset-0 battle-bg-vs opacity-50 pointer-events-none" />
+
+              <div className="relative z-10">
+                <div className="flex items-center gap-2 mb-4">
+                  <div className={cn(
+                    'p-2 rounded-lg',
+                    isUserCreator ? 'bg-gradient-to-br from-brand to-brand-cyan' : 'bg-gradient-brand'
+                  )}>
+                    {isUserCreator ? <Shield className="w-5 h-5 text-white" /> : <Swords className="w-5 h-5 text-white" />}
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-bold text-slate-200">Approve & Ready</h3>
+                    <p className="text-xs text-slate-500">
+                      {isUserCreator
+                        ? 'As the game creator, select a prediction and approve participation'
+                        : 'Select a prediction and sign to become a participant'}
+                    </p>
+                  </div>
+                  {isUserCreator && (
+                    <span className="ml-auto px-2 py-1 rounded-lg text-[10px] font-bold bg-brand/10 text-brand border border-brand/20">
+                      👑 Creator
+                    </span>
+                  )}
+                </div>
+
+                {!showJoinForm ? (
+                  <div className="space-y-2">
+                    <button
+                      onClick={() => setShowJoinForm(true)}
+                      disabled={!isConnected || !hasSufficientBalance}
+                      className={cn(
+                        'group relative w-full py-4 rounded-xl font-bold text-white overflow-hidden transition-all hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed',
+                        isUserCreator
+                          ? 'bg-gradient-to-r from-brand to-brand-cyan hover:shadow-brand/20'
+                          : 'bg-gradient-brand hover:shadow-brand/20'
+                      )}
+                    >
+                      <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent animate-shimmer" style={{ backgroundSize: '200% 100%' }} />
+                      <span className="relative z-10 flex items-center justify-center gap-2">
+                        <CheckCircle className="w-5 h-5" />
+                        Approve & Ready
+                      </span>
+                    </button>
+                    {isConnected && !hasSufficientBalance && (
+                      <p className="text-xs text-rose-400 text-center flex items-center justify-center gap-1">
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                        Insufficient TOKAMAK balance — Required: {Number(offchainGame.betAmount) / 1e18} TOKAMAK, Balance: {tonBalance ? (Number(tonBalance.value) / 1e18).toFixed(1) : '0'} TOKAMAK
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-5">
+                    <div>
+                      <p className="text-sm font-medium text-slate-300 mb-3">
+                        Select your prediction:
+                      </p>
+                      <BattlePredictionSelector
+                        responseFormat={offchainGame.responseFormat}
+                        selected={selectedPrediction}
+                        onSelect={setSelectedPrediction}
+                        disabled={offchainActionLoading}
+                        yesCount={yesCount}
+                        noCount={noCount}
+                        betAmount={Number(offchainGame.betAmount) / 1e18}
+                      />
+                    </div>
+
+                    {selectedPrediction !== null && (
+                      <div className="p-3 rounded-xl bg-slate-900/50 border border-slate-800/40 text-center slide-in-up">
+                        <p className="text-xs text-slate-500">Selected Prediction</p>
+                        <p className={cn(
+                          'text-lg font-black',
+                          selectedPrediction ? 'text-emerald-400' : 'text-rose-400'
+                        )}>
+                          {getPredictionLabel(selectedPrediction)}
+                        </p>
+                        <p className="text-xs text-slate-500 mt-1">
+                          Bet Amount: {Number(offchainGame.betAmount) / 1e18} TOKAMAK
+                        </p>
+                      </div>
+                    )}
+
+                    {!hasSufficientBalance && (
+                      <div className="p-3 rounded-xl bg-rose-500/5 border border-rose-500/20 text-center">
+                        <p className="text-xs text-rose-400 flex items-center justify-center gap-1.5">
+                          <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
+                          Insufficient TOKAMAK balance — Required: {Number(offchainGame.betAmount) / 1e18} TOKAMAK, Balance: {tonBalance ? (Number(tonBalance.value) / 1e18).toFixed(1) : '0'} TOKAMAK
+                        </p>
+                      </div>
+                    )}
+
+                    <div className="flex gap-3">
+                      <button
+                        onClick={handleJoinGame}
+                        disabled={selectedPrediction === null || offchainActionLoading || nonceLoading || !hasSufficientBalance}
+                        className={cn(
+                          'flex-1 py-3 font-bold flex items-center justify-center gap-2 rounded-xl text-white transition-all disabled:opacity-50 disabled:cursor-not-allowed',
+                          isUserCreator
+                            ? 'bg-gradient-to-r from-brand to-brand-cyan hover:shadow-lg hover:shadow-brand/20'
+                            : 'btn-primary'
+                        )}
+                      >
+                        {offchainActionLoading ? (
+                          <>
+                            <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                            Signing...
+                          </>
+                        ) : nonceLoading ? (
+                          <>
+                            <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                            Preparing...
+                          </>
+                        ) : (
+                          <>
+                            <CheckCircle className="w-4 h-4" />
+                            Approve & Ready
+                          </>
+                        )}
+                      </button>
+                      <button
+                        onClick={() => {
+                          setShowJoinForm(false);
+                          setSelectedPrediction(null);
+                        }}
+                        className="btn-secondary px-6"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {!isConnected && (
+                  <p className="text-sm text-slate-500 mt-3 text-center">
+                    Connect your wallet to participate
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Creator Actions — only visible after creator has participated */}
+          {isUserCreator && isUserParticipating && offchainGame.status === 'RECRUITING' && (
+            <div className="glass-card p-6 rounded-xl">
+              <div className="flex items-center gap-2 mb-4">
+                <div className="p-2 rounded-lg bg-brand/10 border border-brand/20">
+                  <Shield className="w-5 h-5 text-brand" />
+                </div>
+                <h3 className="text-lg font-bold text-slate-200">Game Management</h3>
+              </div>
+
               {canStartGame ? (
                 <button
                   onClick={handleStartGame}
                   disabled={onchainLoading || onchainConfirming}
-                  className="btn-primary flex items-center gap-2"
+                  className="group relative w-full py-4 rounded-xl font-bold text-white overflow-hidden transition-all"
                 >
-                  {onchainLoading || onchainConfirming ? (
-                    <>
-                      <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
-                      {onchainLoading ? '게임 시작 중...' : '트랜잭션 확인 중...'}
-                    </>
-                  ) : (
-                    <>
-                      <Play className="w-4 h-4" />
-                      게임 시작하기
-                    </>
-                  )}
+                  <div className="absolute inset-0 bg-gradient-to-r from-emerald-600 to-emerald-500" />
+                  <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent animate-shimmer" style={{ backgroundSize: '200% 100%' }} />
+                  <span className="relative z-10 flex items-center justify-center gap-2">
+                    {onchainLoading || onchainConfirming ? (
+                      <>
+                        <div className="w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                        {onchainLoading ? 'Starting game...' : 'Confirming transaction...'}
+                      </>
+                    ) : (
+                      <>
+                        <Play className="w-5 h-5" />
+                        Start Game
+                        <Sparkles className="w-4 h-4 animate-vs-pulse" />
+                      </>
+                    )}
+                  </span>
                 </button>
               ) : (
-                <div className="p-4 rounded-lg bg-amber-500/5 border border-amber-500/20">
-                  <p className="text-amber-400 text-sm">
-                    게임을 시작하려면 최소 2명의 참가자가 필요하고, 
-                    모든 참가자가 서명을 완료해야 합니다.
-                  </p>
+                <div className="p-4 rounded-xl bg-amber-500/5 border border-amber-500/20">
+                  <div className="flex items-start gap-3">
+                    <AlertTriangle className="w-5 h-5 text-amber-400 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-sm font-medium text-amber-400 mb-1">Start conditions not met</p>
+                      <ul className="text-xs text-slate-400 space-y-1">
+                        <li className={cn(offchainGame.participants.length >= 2 ? 'text-emerald-400' : '')}>
+                          {offchainGame.participants.length >= 2 ? '✓' : '○'} Minimum 2 participants (currently {offchainGame.participants.length})
+                        </li>
+                        <li className={cn(offchainGame.participants.every(p => p.signature && p.permitSignature) ? 'text-emerald-400' : '')}>
+                          {offchainGame.participants.every(p => p.signature && p.permitSignature) ? '✓' : '○'} All participants Approve & Ready completed
+                        </li>
+                      </ul>
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
           )}
 
-          {/* Invite Section - Always visible for recruiting games */}
+          {/* Invite Section */}
           {offchainGame.status === 'RECRUITING' && (
-            <div className="glass-card p-6">
-              <div className="text-center space-y-4">
+            <div className="glass-card p-6 rounded-xl overflow-hidden relative">
+              <div className="absolute inset-0 bg-gradient-to-r from-brand/3 to-brand-cyan/3 pointer-events-none" />
+
+              <div className="relative z-10 text-center space-y-4">
                 <div className="flex items-center justify-center gap-2 mb-3">
-                  <div className="p-2 rounded-lg bg-brand/10 border border-brand/30">
-                    <Users className="w-5 h-5 text-brand" />
+                  <div className="p-2.5 rounded-xl bg-brand/10 border border-brand/30 beacon-blue">
+                    <Users className="w-6 h-6 text-brand-light" />
                   </div>
-                  <h3 className="text-lg font-semibold text-slate-200">
-                    친구들을 초대하세요!
-                  </h3>
                 </div>
-                
-                <p className="text-sm text-slate-400 mb-4">
-                  더 많은 친구들과 함께 예측 배틀을 즐겨보세요.
-                  현재 <span className="font-medium text-brand">{offchainGame.participants.length}명</span>이 참여중입니다.
+
+                <h3 className="text-xl font-bold text-slate-200">
+                  Invite your friends!
+                </h3>
+                <p className="text-sm text-slate-400 max-w-md mx-auto">
+                  Enjoy prediction battles with more friends.
+                  Currently <span className="font-bold text-brand">{offchainGame.participants.length}</span> participants have joined.
                 </p>
-                
+
                 <div className="flex flex-col sm:flex-row items-center gap-3 max-w-md mx-auto">
                   <button
                     onClick={copyGameURL}
                     className={cn(
-                      'flex-1 w-full flex items-center justify-center gap-2 px-4 py-3 rounded-lg border font-medium transition-all',
+                      'flex-1 w-full flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl border font-bold transition-all',
                       copied
                         ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
-                        : 'bg-brand/10 text-brand border-brand/40 hover:bg-brand/20'
+                        : 'bg-brand/10 text-brand border-brand/40 hover:bg-brand/20 hover:scale-[1.02]'
                     )}
                   >
                     {copied ? <CheckCircle className="w-5 h-5" /> : <Copy className="w-5 h-5" />}
-                    {copied ? '초대 링크 복사됨!' : '초대 링크 복사'}
+                    {copied ? 'Invite link copied!' : 'Copy Invite Link'}
                   </button>
-                  
+
                   <button
                     onClick={shareToTwitter}
-                    className="flex-1 w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-3 rounded-lg bg-[#1DA1F2]/10 hover:bg-[#1DA1F2]/20 text-[#1DA1F2] border border-[#1DA1F2]/30 font-medium transition-all"
+                    className="flex-1 w-full sm:w-auto flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-[#1DA1F2]/10 hover:bg-[#1DA1F2]/20 text-[#1DA1F2] border border-[#1DA1F2]/30 font-bold transition-all hover:scale-[1.02]"
                   >
                     <TwitterIcon className="w-5 h-5" />
-                    Twitter 공유
+                    Share on Twitter
                   </button>
                 </div>
-                
+
                 <button
                   onClick={() => setShowShareCard(!showShareCard)}
                   className="text-xs text-slate-500 hover:text-slate-400 underline transition-colors"
                 >
-                  {showShareCard ? '공유 옵션 숨기기' : 'QR 코드 및 더 많은 공유 옵션 보기'}
+                  {showShareCard ? 'Hide share options' : 'View QR code & more share options'}
                 </button>
               </div>
             </div>
           )}
 
-          {/* On-chain Game Status */}
+          {/* On-chain Game Status / Results */}
           {onchainGame && (
-            <div className="glass-card p-6">
-              <h3 className="text-lg font-semibold text-slate-200 mb-4">
-                게임 결과
-              </h3>
-              
+            <div className="glass-card p-6 rounded-xl">
+              <div className="flex items-center gap-2 mb-5">
+                <div className="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
+                  <Trophy className="w-5 h-5 text-emerald-400" />
+                </div>
+                <h3 className="text-lg font-bold text-slate-200">Game Result</h3>
+                {oracleInfo && (
+                  <span className={cn(
+                    'ml-auto px-2.5 py-1 rounded-lg text-[10px] font-bold border',
+                    oracleInfo.status === 0 ? 'bg-blue-500/10 text-blue-400 border-blue-500/20' :
+                    oracleInfo.status === 1 ? 'bg-amber-500/10 text-amber-400 border-amber-500/20' :
+                    oracleInfo.status === 2 ? 'bg-rose-500/10 text-rose-400 border-rose-500/20' :
+                    oracleInfo.status === 3 ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' :
+                    'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                  )}>
+                    Oracle: {REQUEST_STATUS_NAMES[oracleInfo.status] ?? 'Unknown'}
+                  </span>
+                )}
+              </div>
+
+              {/* ── Phase 1: Oracle result submitted, dispute window active ── */}
+              {oracleInfo?.submittedResult && !onchainGame.result && (
+                <div className="space-y-4">
+                  {/* Submitted result */}
+                  <div className="p-6 rounded-xl bg-gradient-to-r from-amber-500/5 to-brand/5 border border-amber-500/20 text-center">
+                    <p className="text-sm text-amber-400 mb-2">Agent Submitted Result</p>
+                    <p className="text-4xl font-black text-amber-400 drop-shadow-[0_0_12px_rgba(245,158,11,0.3)]">
+                      {oracleInfo.submittedResult}
+                    </p>
+                    <p className="text-xs text-slate-500 mt-2">
+                      Submitted by Agent #{oracleInfo.submitterAgentId}
+                    </p>
+                  </div>
+
+                  {/* User prediction match */}
+                  {participation && (
+                    <div className={cn(
+                      'p-4 rounded-xl border text-center',
+                      (oracleInfo.submittedResult === 'YES' || oracleInfo.submittedResult === 'UP') === participation.prediction
+                        ? 'border-emerald-500/20 bg-emerald-500/5'
+                        : 'border-rose-500/20 bg-rose-500/5'
+                    )}>
+                      <p className="text-sm text-slate-400 mb-2">Your Prediction</p>
+                      <span className={cn(
+                        'inline-flex items-center gap-2 px-4 py-2 rounded-xl text-lg font-black border',
+                        getPredictionColor(participation.prediction)
+                      )}>
+                        {participation.prediction ? <TrendingUp className="w-5 h-5" /> : <TrendingDown className="w-5 h-5" />}
+                        {getPredictionLabel(participation.prediction)}
+                      </span>
+                      <p className="text-xs mt-2 font-bold">
+                        {(oracleInfo.submittedResult === 'YES' || oracleInfo.submittedResult === 'UP') === participation.prediction
+                          ? <span className="text-emerald-400">🎉 Prediction correct!</span>
+                          : <span className="text-rose-400">💀 Prediction missed</span>}
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Dispute window countdown */}
+                  {oracleInfo.disputeDeadline && (() => {
+                    const now = Math.floor(Date.now() / 1000);
+                    const remaining = oracleInfo.disputeDeadline! - now;
+                    const isExpired = remaining <= 0;
+
+                    return (
+                      <div className={cn(
+                        'p-4 rounded-xl border',
+                        isExpired ? 'border-emerald-500/20 bg-emerald-500/5' : 'border-slate-700/30 bg-slate-900/50'
+                      )}>
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-sm text-slate-400 flex items-center gap-1.5">
+                            <Shield className="w-4 h-4" />
+                            Dispute Window
+                          </span>
+                          {isExpired ? (
+                            <span className="text-xs font-bold text-emerald-400">✅ Expired</span>
+                          ) : (
+                            <DisputeCountdown deadline={oracleInfo.disputeDeadline!} />
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-600">
+                          {isExpired
+                            ? 'The dispute window has expired. You can finalize the result and distribute rewards.'
+                            : 'You can challenge the result during the dispute window.'}
+                        </p>
+
+                        {/* Finalize + Distribute buttons */}
+                        {/* Show when Submitted(1) — needs finalize+distribute;
+                            or when Finalized(3) but game not yet distributed — needs distribute only */}
+                        {isExpired && (oracleInfo.status === 1 || (oracleInfo.status === 3 && !onchainGame.rewardsDistributed)) && (
+                          <button
+                            onClick={async () => {
+                              // Step 1: Finalize (skip if already finalized)
+                              if (oracleInfo.status === 1) {
+                                const ok = await finalizeResult(onchainGame.oracleRequestId);
+                                if (!ok) {
+                                  alert('Failed to finalize result.');
+                                  return;
+                                }
+                                alert('Result finalized! Now distributing rewards...');
+                              }
+                              // Step 2: Distribute
+                              const ok2 = await distributeRewards(onchainGame.gameId);
+                              if (ok2) {
+                                alert('🎉 Rewards have been distributed!');
+                                // Refresh on-chain state
+                                window.location.reload();
+                              } else {
+                                alert('Failed to distribute rewards.');
+                              }
+                            }}
+                            disabled={settlementLoading || settlementConfirming}
+                            className="group relative w-full mt-3 py-3 rounded-xl font-bold text-white overflow-hidden transition-all"
+                          >
+                            <div className="absolute inset-0 bg-gradient-to-r from-emerald-600 to-emerald-500" />
+                            <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent animate-shimmer" style={{ backgroundSize: '200% 100%' }} />
+                            <span className="relative z-10 flex items-center justify-center gap-2">
+                              {settlementLoading || settlementConfirming ? (
+                                <>
+                                  <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                                  {settlementLoading ? 'Processing...' : 'Confirming transaction...'}
+                                </>
+                              ) : (
+                                <>
+                                  <CheckCircle className="w-4 h-4" />
+                                  Finalize Result & Distribute Rewards
+                                </>
+                              )}
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
+
+              {/* ── Phase 2: Game result finalized (after distributeBattleRewards) ── */}
               {onchainGame.result ? (
-                <div className="space-y-3">
-                  <div className="p-4 rounded-lg bg-slate-900/50 border border-slate-800/50 text-center">
-                    <p className="text-slate-400 text-sm mb-1">오라클 결과</p>
-                    <p className="text-2xl font-bold text-brand">
+                <div className="space-y-4">
+                  <div className="p-6 rounded-xl bg-gradient-to-r from-brand/5 to-brand-cyan/5 border border-brand/20 text-center">
+                    <p className="text-sm text-slate-400 mb-2">Final Confirmed Result</p>
+                    <p className="text-4xl font-black text-brand drop-shadow-[0_0_12px_rgba(139,92,246,0.3)]">
                       {onchainGame.result}
                     </p>
                   </div>
-                  
+
                   {participation && (
-                    <div className="p-3 rounded-lg border text-center">
-                      <p className="text-sm text-slate-400 mb-1">당신의 예측</p>
+                    <div className="p-4 rounded-xl border text-center">
+                      <p className="text-sm text-slate-400 mb-2">Your Prediction</p>
                       <span className={cn(
-                        'inline-flex items-center gap-1 px-2 py-1 rounded-md text-sm font-medium border',
+                        'inline-flex items-center gap-2 px-4 py-2 rounded-xl text-lg font-black border',
                         getPredictionColor(participation.prediction)
                       )}>
-                        {participation.prediction ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}
+                        {participation.prediction ? <TrendingUp className="w-5 h-5" /> : <TrendingDown className="w-5 h-5" />}
                         {getPredictionLabel(participation.prediction)}
                       </span>
                     </div>
                   )}
 
-                  {/* Rewards */}
-                  {pendingRewards !== null && pendingRewards > 0 && (
-                    <div className="p-4 rounded-lg bg-emerald-500/5 border border-emerald-500/20">
+                  {/* Prize breakdown */}
+                  {onchainGame.participants.length > 0 && (
+                    <div className="p-4 rounded-xl border border-slate-800/40 bg-slate-900/30">
+                      <p className="text-xs font-bold text-slate-400 mb-3">💰 Prize Calculation Breakdown</p>
+                      <div className="space-y-1.5 text-[11px] font-mono">
+                        {(() => {
+                          const betAmt = Number(onchainGame.betAmount) / 1e18;
+                          const pCount = onchainGame.participants.length;
+                          const totalEscrow = betAmt * pCount;
+                          const oracleFee = 10;
+                          const distributable = totalEscrow - oracleFee;
+                          const treasuryFee = distributable * 0.1;
+                          const prizePool = distributable - treasuryFee;
+                          return (
+                            <>
+                              <div className="flex justify-between">
+                                <span className="text-slate-500">{pCount} participants × {betAmt} TOKAMAK</span>
+                                <span className="text-slate-300">{totalEscrow} TOKAMAK</span>
+                              </div>
+                              <div className="flex justify-between text-amber-400/70">
+                                <span>Oracle registration fee</span>
+                                <span>-{oracleFee} TOKAMAK</span>
+                              </div>
+                              <div className="flex justify-between text-amber-400/70">
+                                <span>Treasury fee (10%)</span>
+                                <span>-{treasuryFee.toFixed(1)} TOKAMAK</span>
+                              </div>
+                              <div className="border-t border-slate-800 my-1" />
+                              <div className="flex justify-between text-emerald-400 font-bold">
+                                <span>Winner prize pool</span>
+                                <span>{prizePool.toFixed(1)} TOKAMAK</span>
+                              </div>
+                            </>
+                          );
+                        })()}
+                      </div>
+                    </div>
+                  )}
+
+                  {pendingRewards !== null && pendingRewards > 0n && (
+                    <div className="p-5 rounded-xl bg-gradient-to-r from-emerald-500/5 to-amber-500/5 border border-emerald-500/20 battle-glow-emerald">
                       <div className="flex items-center justify-between mb-3">
-                        <span className="text-emerald-400 font-medium">
-                          클레임 가능한 보상
-                        </span>
-                        <span className="text-emerald-400 font-bold">
-                          {Number(pendingRewards) / 1e18} TON
+                        <div className="flex items-center gap-2">
+                          <Sparkles className="w-5 h-5 text-emerald-400 animate-vs-pulse" />
+                          <span className="text-emerald-400 font-bold">Claimable Rewards</span>
+                        </div>
+                        <span className="text-2xl font-black text-emerald-400">
+                          {(Number(pendingRewards) / 1e18).toFixed(1)} TOKAMAK
                         </span>
                       </div>
                       <button
                         onClick={() => claimRewards()}
                         disabled={rewardsLoading}
-                        className="w-full btn-primary"
+                        className="group relative w-full py-3 rounded-xl font-bold text-white overflow-hidden transition-all"
                       >
-                        {rewardsLoading ? '클레임 중...' : '보상 받기'}
+                        <div className="absolute inset-0 bg-gradient-to-r from-emerald-600 to-emerald-500" />
+                        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent animate-shimmer" style={{ backgroundSize: '200% 100%' }} />
+                        <span className="relative z-10">
+                          {rewardsLoading ? 'Claiming...' : '🎉 Claim Rewards'}
+                        </span>
                       </button>
                     </div>
                   )}
                 </div>
-              ) : (
-                <div className="text-center p-4 rounded-lg bg-slate-900/50 border border-slate-800/50">
-                  <Timer className="w-8 h-8 text-slate-600 mx-auto mb-2" />
-                  <p className="text-slate-400">오라클 실행 대기 중...</p>
+              ) : !oracleInfo?.submittedResult && (
+                /* ── Phase 0: Waiting for oracle agents ── */
+                <div className="text-center p-8 rounded-xl bg-slate-900/50 border border-slate-800/40">
+                  <div className="relative inline-block mb-4">
+                    <Timer className="w-12 h-12 text-slate-600" />
+                    <div className="absolute inset-0 animate-ping opacity-20">
+                      <Timer className="w-12 h-12 text-brand" />
+                    </div>
+                  </div>
+                  <p className="text-slate-400 font-medium">Waiting for oracle execution...</p>
+                  <p className="text-xs text-slate-600 mt-1">Agents will submit results when the execution time arrives</p>
+                  {oracleInfo && (
+                    <p className="text-xs text-slate-500 mt-2">
+                      Oracle Request #{Number(oracleInfo.requestId)} · {REQUEST_STATUS_NAMES[oracleInfo.status]}
+                    </p>
+                  )}
                 </div>
               )}
             </div>
           )}
+
+          {/* Comment Section */}
+          <BattleCommentSection
+            gameKey={gameKey}
+            participants={offchainGame.participants}
+            responseFormat={offchainGame.responseFormat}
+          />
         </div>
 
-        {/* Right Column - Participants */}
+        {/* ===== RIGHT COLUMN ===== */}
         <div className="space-y-6">
+
+          {/* Prize Pool */}
+          <BattlePrizePool
+            betAmount={offchainGame.betAmount}
+            participantCount={offchainGame.participants.length}
+          />
+
           {/* Participants List */}
-          <div className="glass-card p-5">
-            <h3 className="text-lg font-semibold text-slate-200 mb-4 flex items-center gap-2">
-              <Users className="w-5 h-5 text-brand" />
-              참가자 ({offchainGame.participants.length})
-            </h3>
-            
-            <div className="space-y-2 max-h-80 overflow-y-auto custom-scrollbar">
+          <div className="glass-card rounded-xl overflow-hidden">
+            <div className="p-5 border-b border-slate-800/40">
+              <div className="flex items-center justify-between">
+                <h3 className="text-lg font-bold text-slate-200 flex items-center gap-2">
+                  <Users className="w-5 h-5 text-brand" />
+                  Participants
+                </h3>
+                <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-brand/10 text-brand border border-brand/20">
+                  {offchainGame.participants.length}
+                  {offchainGame.maxParticipants && ` / ${offchainGame.maxParticipants}`}
+                </span>
+              </div>
+            </div>
+
+            <div className="p-3 space-y-1.5 max-h-96 overflow-y-auto custom-scrollbar">
               {offchainGame.participants.map((participant, idx) => (
                 <div
                   key={participant.address}
-                  className="flex items-center justify-between p-3 rounded-lg bg-slate-900/50 border border-slate-800/50"
+                  className={cn(
+                    'flex items-center justify-between p-3 rounded-xl transition-all duration-200 join-pop',
+                    'bg-slate-900/40 border border-slate-800/30 hover:bg-slate-800/40',
+                    participant.address.toLowerCase() === address?.toLowerCase() && 'border-brand/30 bg-brand/5'
+                  )}
+                  style={{ animationDelay: `${idx * 0.05}s` }}
                 >
                   <div className="flex items-center gap-3">
-                    <div className={cn(
-                      'w-3 h-3 rounded-full',
-                      participant.signature ? 'bg-emerald-400' : 'bg-slate-600'
-                    )} />
+                    <BattleParticipantAvatar
+                      address={participant.address}
+                      size="md"
+                      prediction={participant.prediction}
+                    />
                     <div>
-                      <p className="text-sm font-mono text-slate-300">
+                      <p className="text-sm font-mono font-medium text-slate-300">
                         {shortenAddress(participant.address, 6)}
                       </p>
-                      {participant.address.toLowerCase() === offchainGame.creator.toLowerCase() && (
-                        <p className="text-xs text-brand">생성자</p>
-                      )}
+                      <div className="flex items-center gap-1.5 mt-0.5">
+                        {participant.address.toLowerCase() === offchainGame.creator.toLowerCase() && (
+                          <span className="text-[10px] font-bold text-brand">👑 Creator</span>
+                        )}
+                        {participant.address.toLowerCase() === address?.toLowerCase() && (
+                          <span className="text-[10px] font-bold text-amber-400">⭐ Me</span>
+                        )}
+                        <span className={cn(
+                          'w-2 h-2 rounded-full',
+                          participant.signature ? 'bg-emerald-400' : 'bg-slate-600 animate-pulse'
+                        )} />
+                        <span className="text-[10px] text-slate-500">
+                          {participant.signature ? 'Signed' : 'Pending'}
+                        </span>
+                      </div>
                     </div>
                   </div>
-                  
-                  <div className="text-right">
-                    <span className={cn(
-                      'inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium border',
-                      getPredictionColor(participant.prediction)
-                    )}>
-                      {participant.prediction ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
-                      {getPredictionLabel(participant.prediction)}
-                    </span>
-                  </div>
+
+                  <span className={cn(
+                    'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border',
+                    getPredictionColor(participant.prediction)
+                  )}>
+                    {participant.prediction ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+                    {getPredictionLabel(participant.prediction)}
+                  </span>
                 </div>
               ))}
-              
+
               {offchainGame.participants.length === 0 && (
-                <div className="text-center py-6 text-slate-500">
-                  <Users className="w-8 h-8 mx-auto mb-2 text-slate-600" />
-                  <p className="text-sm">아직 참가자가 없습니다</p>
+                <div className="text-center py-8 text-slate-500">
+                  <Users className="w-10 h-10 mx-auto mb-3 text-slate-600" />
+                  <p className="text-sm font-medium">No participants yet</p>
+                  <p className="text-xs text-slate-600 mt-1">Join with Approve & Ready!</p>
                 </div>
               )}
             </div>
           </div>
 
           {/* Game Info */}
-          <div className="glass-card p-5">
-            <h3 className="text-lg font-semibold text-slate-200 mb-4">
-              게임 정보
+          <div className="glass-card p-5 rounded-xl">
+            <h3 className="text-lg font-bold text-slate-200 mb-4 flex items-center gap-2">
+              <Shield className="w-5 h-5 text-slate-400" />
+              Game Info
             </h3>
-            
+
             <div className="space-y-3 text-sm">
-              <div className="flex justify-between">
-                <span className="text-slate-500">생성자</span>
-                <span className="font-mono text-slate-300">
+              <div className="flex justify-between items-center p-2.5 rounded-lg bg-slate-900/30">
+                <span className="text-slate-500">Creator</span>
+                <span className="font-mono text-slate-300 text-xs">
                   {shortenAddress(offchainGame.creator, 6)}
                 </span>
               </div>
-              
-              <div className="flex justify-between">
-                <span className="text-slate-500">생성 시간</span>
-                <span className="text-slate-300">
+
+              <div className="flex justify-between items-center p-2.5 rounded-lg bg-slate-900/30">
+                <span className="text-slate-500">Created At</span>
+                <span className="text-slate-300 text-xs">
                   {formatTimestamp(BigInt(Math.floor(offchainGame.createdAt / 1000)))}
                 </span>
               </div>
-              
-              <div className="flex justify-between">
-                <span className="text-slate-500">분쟁 윈도우</span>
-                <span className="text-slate-300">
-                  {Number(offchainGame.disputeWindow) / 3600}시간
+
+              <div className="flex justify-between items-center p-2.5 rounded-lg bg-slate-900/30">
+                <span className="text-slate-500">Dispute Window</span>
+                <span className="text-slate-300 text-xs">
+                  {Number(offchainGame.disputeWindow) / 3600}h
                 </span>
               </div>
-              
-              {onchainGame && (
-                <div className="flex justify-between">
-                  <span className="text-slate-500">오라클 요청 ID</span>
-                  <span className="font-mono text-slate-300">
-                    {onchainGame.oracleRequestId.toString()}
-                  </span>
-                </div>
-              )}
-            </div>
-          </div>
 
-          {/* Prize Pool */}
-          <div className="glass-card p-5">
-            <h3 className="text-lg font-semibold text-slate-200 mb-4 flex items-center gap-2">
-              <Trophy className="w-5 h-5 text-amber-400" />
-              상금 풀
-            </h3>
-            
-            <div className="text-center space-y-2">
-              <p className="text-2xl font-bold text-amber-400">
-                {(Number(offchainGame.betAmount) * offchainGame.participants.length) / 1e18} TON
-              </p>
-              <p className="text-xs text-slate-500">
-                총 베팅 금액
-              </p>
-              
-              {offchainGame.participants.length > 0 && (
-                <div className="pt-2 border-t border-slate-800/50 space-y-1 text-xs text-slate-400">
-                  <p>승자 배분: {((Number(offchainGame.betAmount) * offchainGame.participants.length * 0.9) / 1e18).toFixed(1)} TON</p>
-                  <p>트레저리: {((Number(offchainGame.betAmount) * offchainGame.participants.length * 0.1) / 1e18).toFixed(1)} TON</p>
+              {onchainGame && (
+                <div className="flex justify-between items-center p-2.5 rounded-lg bg-slate-900/30">
+                  <span className="text-slate-500">Oracle Request ID</span>
+                  <span className="font-mono text-slate-300 text-xs">
+                    #{onchainGame.oracleRequestId.toString()}
+                  </span>
                 </div>
               )}
             </div>
@@ -704,5 +1164,29 @@ export default function BattleGamePage() {
         </div>
       </div>
     </div>
+  );
+}
+
+/** Small inline countdown for dispute deadline */
+function DisputeCountdown({ deadline }: { deadline: number }) {
+  const [remaining, setRemaining] = useState(() => deadline - Math.floor(Date.now() / 1000));
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setRemaining(deadline - Math.floor(Date.now() / 1000));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [deadline]);
+
+  if (remaining <= 0) return <span className="text-xs font-bold text-emerald-400">✅ Expired</span>;
+
+  const h = Math.floor(remaining / 3600);
+  const m = Math.floor((remaining % 3600) / 60);
+  const s = remaining % 60;
+
+  return (
+    <span className="text-xs font-mono font-bold text-amber-400 tabular-nums">
+      {h > 0 && `${h}:`}{String(m).padStart(2, '0')}:{String(s).padStart(2, '0')} left
+    </span>
   );
 }

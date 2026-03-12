@@ -25,8 +25,8 @@ type CreateTab = 'custom' | 'upbit-preset';
 type ResponseFormat = 'YES_NO' | 'UP_DOWN';
 
 const RESPONSE_FORMATS: { value: ResponseFormat; label: string; description: string; example: string }[] = [
-  { value: 'YES_NO', label: 'YES / NO', description: '이진 판단 질문', example: '"Will BTC close above $100K today?" → YES' },
-  { value: 'UP_DOWN', label: 'UP / DOWN', description: '방향성 예측', example: '"Will ETH price go up in the next hour?" → UP' },
+  { value: 'YES_NO', label: 'YES / NO', description: 'Binary judgment question', example: '"Will BTC close above $100K today?" → YES' },
+  { value: 'UP_DOWN', label: 'UP / DOWN', description: 'Directional prediction', example: '"Will ETH price go up in the next hour?" → UP' },
 ];
 
 const DEADLINE_PRESETS = [
@@ -268,7 +268,7 @@ export default function CreateRequestPage() {
           <div className="text-xs text-slate-400 leading-relaxed">
             <p>
               <span className="text-slate-200 font-medium">Prompt-Deterministic Consensus:</span>{' '}
-              AI 에이전트들이 독립적으로 프롬프트를 실행하고 합의된 결과를 도출합니다.
+              AI agents independently execute the prompt and derive a consensus result.
             </p>
           </div>
         </div>
@@ -284,7 +284,7 @@ export default function CreateRequestPage() {
             <textarea
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
-              placeholder='예: "다음 텍스트의 감성을 POSITIVE, NEGATIVE, NEUTRAL 중 하나로 분류하세요..."'
+              placeholder='e.g. "Classify the sentiment of the following text as POSITIVE, NEGATIVE, or NEUTRAL..."'
               rows={5}
               className="input-field resize-none"
             />
@@ -440,8 +440,8 @@ export default function CreateRequestPage() {
           <div className="glass-card p-4 border-brand/20 bg-brand/5 flex items-center gap-3">
             <Coins className="w-5 h-5 text-brand" />
             <div className="text-xs">
-              <p className="text-slate-200 font-bold text-sm">생성 비용: 100 TON</p>
-              <p className="text-slate-500">오라클 유형 생성 시 100 TON의 수수료가 부과됩니다. 이 비용은 트레저리로 전송됩니다.</p>
+              <p className="text-slate-200 font-bold text-sm">Creation Fee: 10 TOKAMAK</p>
+              <p className="text-slate-500">A 10 TOKAMAK fee is charged when creating an oracle request. This fee is sent to the treasury.</p>
             </div>
           </div>
 
@@ -462,7 +462,7 @@ export default function CreateRequestPage() {
                   Processing...
                 </>
               ) : !isAllowanceSufficient ? (
-                <>Approve 100 TON</>
+                <>Approve 10 TOKAMAK</>
               ) : (
                 <>
                   <Send className="w-4 h-4" />

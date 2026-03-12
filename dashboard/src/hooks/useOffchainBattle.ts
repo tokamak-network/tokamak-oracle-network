@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { Hex } from 'viem'
 import { useAccount, useChainId } from 'wagmi'
 import { 
@@ -9,16 +9,26 @@ import {
   addParticipantToGame, 
   deleteOffchainGame,
   getRecruitingGames,
-  cleanupOldGames
+  cleanupOldGames,
+  fetchGameFromServer,
+  fetchAllGamesFromServer,
+  mergeGameParticipants,
 } from '@/lib/battleStorage'
 import { 
   generateGameKey, 
-  signBattleParticipation, 
+  signBattleParticipation,
+  signTokenPermit,
   BattleParams, 
   BattleParticipation 
 } from '@/lib/battleSigning'
 
-const ORACLE_BATTLE_ADDRESS = '0x...' // TODO: Update with actual deployed address
+import { contracts } from '@/config/contracts'
+import { readContract } from '@wagmi/core'
+import { wagmiConfig } from '@/config/wagmi'
+
+const ORACLE_BATTLE_ADDRESS = contracts.oracleBattle.address
+const MOCK_TON_ADDRESS = contracts.mockTON.address
+const MOCK_TON_ABI = contracts.mockTON.abi
 
 export function useOffchainBattle() {
   const { address } = useAccount()
@@ -26,9 +36,39 @@ export function useOffchainBattle() {
   const [games, setGames] = useState<OffchainBattleGame[]>([])
   const [loading, setLoading] = useState(false)
 
-  // Load games from localStorage
+  // Load games from localStorage + merge server games (new games AND new participants)
   const loadGames = useCallback(() => {
-    setGames(getAllOffchainGames())
+    const localGames = getAllOffchainGames()
+    setGames(localGames)
+    
+    // Also fetch from server and merge (fire-and-forget, non-blocking)
+    fetchAllGamesFromServer().then(serverGames => {
+      if (serverGames.length === 0) return
+
+      const localMap = new Map(localGames.map(g => [g.gameKey, g]))
+      let changed = false
+
+      for (const sg of serverGames) {
+        const localGame = localMap.get(sg.gameKey)
+
+        if (!localGame) {
+          // Brand-new game from server — save it
+          saveOffchainGame(sg)
+          changed = true
+        } else {
+          // Existing game — merge participants (picks up other users' joins)
+          const merged = mergeGameParticipants(localGame, sg)
+          if (merged) {
+            saveOffchainGame(merged)
+            changed = true
+          }
+        }
+      }
+
+      if (changed) {
+        setGames(getAllOffchainGames())
+      }
+    }).catch(() => { /* best-effort */ })
   }, [])
 
   // Create a new battle game
@@ -77,7 +117,7 @@ export function useOffchainBattle() {
     }
   }, [address, loadGames])
 
-  // Join a game with prediction and signature
+  // Join a game with prediction + EIP-712 signature + ERC-2612 permit signature
   const joinGame = useCallback(async (
     gameKey: Hex, 
     prediction: boolean,
@@ -99,12 +139,7 @@ export function useOffchainBattle() {
         return false
       }
 
-      // Check if already participating
-      const existing = game.participants.find(p => 
-        p.address.toLowerCase() === address.toLowerCase()
-      )
-
-      // Create participation struct for signing
+      // 1. Sign EIP-712 participation
       const participation: BattleParticipation = {
         gameKey,
         participant: address,
@@ -113,15 +148,57 @@ export function useOffchainBattle() {
         deadline: game.deadline,
       }
 
-      // Sign the participation
       const signature = await signBattleParticipation(
         participation, 
         ORACLE_BATTLE_ADDRESS as Hex, 
         chainId
       )
 
-      // Add to game
-      const success = addParticipantToGame(gameKey, address, prediction, signature)
+      // 2. Sign ERC-2612 permit (gasless token approval)
+      let permitNonce = 0n
+      try {
+        const n = await readContract(wagmiConfig, {
+          address: MOCK_TON_ADDRESS as Hex,
+          abi: MOCK_TON_ABI,
+          functionName: 'nonces',
+          args: [address],
+        })
+        permitNonce = n as bigint
+      } catch {
+        permitNonce = 0n
+      }
+
+      // Read token name for EIP-712 domain
+      let tokenName = 'Tokamak Network Token'
+      try {
+        const n = await readContract(wagmiConfig, {
+          address: MOCK_TON_ADDRESS as Hex,
+          abi: MOCK_TON_ABI,
+          functionName: 'name',
+        })
+        tokenName = n as string
+      } catch { /* use default */ }
+
+      const permitResult = await signTokenPermit({
+        tokenAddress: MOCK_TON_ADDRESS as Hex,
+        tokenName,
+        owner: address,
+        spender: ORACLE_BATTLE_ADDRESS as Hex,
+        value: game.betAmount,
+        nonce: permitNonce,
+        deadline: game.deadline,
+        chainId,
+      })
+
+      const permitData = {
+        deadline: permitResult.deadline.toString(),
+        v: permitResult.v,
+        r: permitResult.r,
+        s: permitResult.s,
+      }
+
+      // 3. Store nonce + both signatures
+      const success = addParticipantToGame(gameKey, address, prediction, nonce.toString(), signature, permitData)
       if (success) {
         loadGames()
       }
@@ -234,24 +311,51 @@ export function useOffchainBattle() {
 }
 
 /**
- * Hook to get a specific game by key
+ * Hook to get a specific game by key.
+ * Checks localStorage first, then falls back to the API server
+ * so that invite links work across browsers.
  */
+/** Polling interval for RECRUITING games (ms) */
+const POLL_INTERVAL = 5_000
+
 export function useOffchainBattleGame(gameKey: Hex | null) {
   const [game, setGame] = useState<OffchainBattleGame | null>(null)
   const [loading, setLoading] = useState(false)
 
-  const loadGame = useCallback(() => {
+  // Track game status via ref so the polling interval doesn't need to
+  // be torn down / recreated on every state change.
+  const gameStatusRef = useRef<string | undefined>()
+  gameStatusRef.current = game?.status
+
+  const loadGame = useCallback(async () => {
     if (!gameKey) {
       setGame(null)
       return
     }
 
     setLoading(true)
-    const foundGame = getOffchainGame(gameKey)
+
+    // 1. Try localStorage (instant)
+    let foundGame = getOffchainGame(gameKey)
+
+    // 2. Fallback: fetch from server API (for shared invite links)
+    if (!foundGame) {
+      try {
+        foundGame = await fetchGameFromServer(gameKey)
+        if (foundGame) {
+          // Cache to localStorage for future use
+          saveOffchainGame(foundGame)
+        }
+      } catch {
+        // ignore
+      }
+    }
+
     setGame(foundGame)
     setLoading(false)
   }, [gameKey])
 
+  // ── Same-browser reactive updates via CustomEvent ──
   useEffect(() => {
     loadGame()
 
@@ -277,6 +381,40 @@ export function useOffchainBattleGame(gameKey: Hex | null) {
       window.removeEventListener('battleGameDeleted', handleGameDelete)
     }
   }, [loadGame, gameKey])
+
+  // ── Cross-browser polling: fetch server & merge new participants ──
+  useEffect(() => {
+    if (!gameKey) return
+
+    const poll = async () => {
+      // Only poll while the game is still recruiting
+      if (gameStatusRef.current !== 'RECRUITING') return
+
+      try {
+        const serverGame = await fetchGameFromServer(gameKey)
+        if (!serverGame) return
+
+        const localGame = getOffchainGame(gameKey)
+        if (!localGame) {
+          // We don't have it locally yet — save the server version
+          saveOffchainGame(serverGame)
+          return
+        }
+
+        const merged = mergeGameParticipants(localGame, serverGame)
+        if (merged) {
+          // New data from server — persist & trigger re-render
+          saveOffchainGame(merged)
+        }
+      } catch {
+        // Network error — skip this cycle
+      }
+    }
+
+    const intervalId = setInterval(poll, POLL_INTERVAL)
+
+    return () => clearInterval(intervalId)
+  }, [gameKey])
 
   return {
     game,

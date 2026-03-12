@@ -22,8 +22,8 @@ contract OracleRequestManager is IOracleRequestManager, Ownable {
     IERC20 public immutable tonToken;
     IRewardPool public immutable rewardPool;
 
-    /// @notice Fee to create a new oracle request (100 TON)
-    uint256 public constant REGISTRATION_FEE = 100 * 10 ** 18;
+    /// @notice Fee to create a new oracle request (10 TON)
+    uint256 public constant REGISTRATION_FEE = 10 * 10 ** 18;
 
     /// @notice Daily subscription fee per subscriber (1 TON)
     uint256 public constant DAILY_SUBSCRIPTION_FEE = 1 * 10 ** 18;

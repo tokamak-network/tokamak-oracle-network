@@ -87,15 +87,15 @@ export function GameShareCard({ game, gameURL, className }: GameShareCardProps) 
 
   // Share text templates
   const getShareText = (platform: 'twitter' | 'telegram' | 'discord' | 'default') => {
-    const baseText = `🎯 Oracle Battle에 도전하세요!\n\n"${game.prompt}"\n\n💰 베팅: ${Number(game.betAmount) / 1e18} TON\n⏰ 실행: ${new Date(Number(game.executeAt) * 1000).toLocaleDateString()}\n\n${game.responseFormat === 0 ? 'YES/NO' : 'UP/DOWN'} 예측으로 상금을 나눠가져요!`;
+    const baseText = `🎯 Join the Oracle Battle!\n\n"${game.prompt}"\n\n💰 Bet: ${Number(game.betAmount) / 1e18} TOKAMAK\n⏰ Execute: ${new Date(Number(game.executeAt) * 1000).toLocaleDateString()}\n\n${game.responseFormat === 0 ? 'YES/NO' : 'UP/DOWN'} Predict and share the prize!`;
     
     switch (platform) {
       case 'twitter':
-        return `${baseText}\n\n#OracleBattle #Tokamak #DeFi\n\n참여하기: ${gameURL}`;
+        return `${baseText}\n\n#OracleBattle #Tokamak #DeFi\n\nJoin: ${gameURL}`;
       case 'telegram':
-        return `${baseText}\n\n🔗 참여하기: ${gameURL}`;
+        return `${baseText}\n\n🔗 Join: ${gameURL}`;
       case 'discord':
-        return `${baseText}\n\n링크: ${gameURL}`;
+        return `${baseText}\n\nLink: ${gameURL}`;
       default:
         return `${baseText}\n\n${gameURL}`;
     }
@@ -116,7 +116,7 @@ export function GameShareCard({ game, gameURL, className }: GameShareCardProps) 
     if (hasNativeShare) {
       try {
         await navigator.share({
-          title: 'Oracle Battle 게임에 참여하세요!',
+          title: 'Join the Oracle Battle game!',
           text: getShareText('default'),
           url: gameURL,
         });
@@ -137,9 +137,9 @@ export function GameShareCard({ game, gameURL, className }: GameShareCardProps) 
           <Share2 className="w-5 h-5 text-brand" />
         </div>
         <div>
-          <h3 className="text-lg font-semibold text-slate-200">게임 공유하기</h3>
+          <h3 className="text-lg font-semibold text-slate-200">Share Game</h3>
           <p className="text-sm text-slate-400">
-            친구들을 초대해서 함께 예측 배틀을 즐겨보세요!
+            Invite friends and enjoy prediction battles together!
           </p>
         </div>
       </div>
@@ -161,8 +161,8 @@ export function GameShareCard({ game, gameURL, className }: GameShareCardProps) 
           </h4>
           
           <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>💰 {Number(game.betAmount) / 1e18} TON</span>
-            <span>👥 {game.participants.length}명 참여중</span>
+            <span>💰 {Number(game.betAmount) / 1e18} TOKAMAK</span>
+            <span>👥 {game.participants.length} joined</span>
             <span>⏰ {new Date(Number(game.executeAt) * 1000).toLocaleDateString()}</span>
           </div>
         </div>
@@ -171,7 +171,7 @@ export function GameShareCard({ game, gameURL, className }: GameShareCardProps) 
       {/* Quick Actions */}
       <div className="space-y-3">
         <label className="text-sm font-medium text-slate-300">
-          빠른 공유
+          Quick Share
         </label>
         
         <div className="grid grid-cols-2 gap-3">
@@ -186,7 +186,7 @@ export function GameShareCard({ game, gameURL, className }: GameShareCardProps) 
           >
             {copied ? <CheckCircle className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
             <span className="text-sm font-medium">
-              {copied ? '복사됨!' : '초대 링크 복사'}
+              {copied ? 'Copied!' : 'Copy Invite Link'}
             </span>
           </button>
           
@@ -205,12 +205,12 @@ export function GameShareCard({ game, gameURL, className }: GameShareCardProps) 
             ) : showQR ? (
               <>
                 <EyeOff className="w-4 h-4" />
-                <span className="text-sm font-medium">QR 숨기기</span>
+                <span className="text-sm font-medium">Hide QR</span>
               </>
             ) : (
               <>
                 <QrCode className="w-4 h-4" />
-                <span className="text-sm font-medium">QR 코드</span>
+                <span className="text-sm font-medium">QR Code</span>
               </>
             )}
           </button>
@@ -222,14 +222,14 @@ export function GameShareCard({ game, gameURL, className }: GameShareCardProps) 
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <label className="text-sm font-medium text-slate-300">
-              QR 코드
+              QR Code
             </label>
             <button
               onClick={downloadQR}
               className="flex items-center gap-1 px-2 py-1 rounded-md text-xs bg-slate-800/50 hover:bg-slate-700/50 text-slate-400 border border-slate-700/50 transition-all"
             >
               <Download className="w-3 h-3" />
-              다운로드
+              Download
             </button>
           </div>
           
@@ -242,7 +242,7 @@ export function GameShareCard({ game, gameURL, className }: GameShareCardProps) 
           </div>
           
           <p className="text-xs text-center text-slate-500">
-            모바일에서 QR 코드를 스캔하여 게임에 참여하세요
+            Scan the QR code on mobile to join the game
           </p>
         </div>
       )}
@@ -250,7 +250,7 @@ export function GameShareCard({ game, gameURL, className }: GameShareCardProps) 
       {/* Social Share Buttons */}
       <div className="space-y-3">
         <label className="text-sm font-medium text-slate-300">
-          소셜 미디어 공유
+          Social Media Share
         </label>
         
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -279,7 +279,7 @@ export function GameShareCard({ game, gameURL, className }: GameShareCardProps) 
           >
             <Share2 className="w-4 h-4" />
             <span className="text-sm font-medium">
-              {hasNativeShare ? '더보기' : '복사'}
+              {hasNativeShare ? 'More' : 'Copy'}
             </span>
           </button>
         </div>
@@ -288,10 +288,10 @@ export function GameShareCard({ game, gameURL, className }: GameShareCardProps) 
       {/* Tips */}
       <div className="p-3 rounded-lg bg-slate-900/40 border border-slate-800/40">
         <div className="text-xs text-slate-500 space-y-1">
-          <p>💡 <strong>공유 팁:</strong></p>
-          <p>• QR 코드를 모바일 친구들과 공유하면 쉽게 참여할 수 있어요</p>
-          <p>• 트위터에 공유하면 더 많은 사람들이 참여할 수 있어요</p>
-          <p>• 텔레그램 그룹에서 친구들과 함께 배틀을 즐겨보세요</p>
+          <p>💡 <strong>Share Tips:</strong></p>
+          <p>• Share the QR Code with mobile friends for easy access</p>
+          <p>• Sharing on Twitter can attract more participants</p>
+          <p>• Enjoy battles with friends in your Telegram group</p>
         </div>
       </div>
     </div>

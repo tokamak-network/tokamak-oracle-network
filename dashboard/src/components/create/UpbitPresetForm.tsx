@@ -172,10 +172,10 @@ export function UpbitPresetForm() {
             <span className="text-slate-200 font-medium">
               Upbit Candle Preset:
             </span>{' '}
-            업비트 거래소의 캔들 종가가 <strong className="text-brand">직전 캔들 종가</strong> 이상이면{' '}
-            <strong className="text-emerald-400">UP</strong>, 미만이면{' '}
-            <strong className="text-rose-400">DOWN</strong>으로 에이전트들이
-            합의합니다.
+            If the Upbit exchange candle close price is <strong className="text-brand">previous candle close</strong> or above,{' '}
+            <strong className="text-emerald-400">UP</strong>, if below,{' '}
+            <strong className="text-rose-400">DOWN</strong>the agents
+            reach consensus.
           </p>
         </div>
       </div>
@@ -184,7 +184,7 @@ export function UpbitPresetForm() {
       <div className="glass-card p-5 space-y-4">
         <label className="input-label flex items-center gap-2">
           <TrendingUp className="w-3.5 h-3.5 text-brand" />
-          1. 마켓 선택
+          1. Select Market
         </label>
         <div className="flex flex-wrap gap-2">
           {POPULAR_MARKETS.map((market) => (
@@ -212,7 +212,7 @@ export function UpbitPresetForm() {
             type="text"
             value={marketSearch}
             onChange={(e) => setMarketSearch(e.target.value)}
-            placeholder="마켓 검색 (예: ETH, 비트코인, Solana...)"
+            placeholder="Search market (e.g. ETH, BTC, Solana...)"
             className="input-field pl-9"
           />
         </div>
@@ -224,7 +224,7 @@ export function UpbitPresetForm() {
               </div>
             ) : filteredMarkets.length === 0 ? (
               <p className="text-xs text-slate-500 text-center py-3">
-                검색 결과 없음
+                No results found
               </p>
             ) : (
               filteredMarkets.map((m) => (
@@ -255,7 +255,7 @@ export function UpbitPresetForm() {
       <div className="glass-card p-5 space-y-4">
         <label className="input-label flex items-center gap-2">
           <BarChart3 className="w-3.5 h-3.5 text-brand" />
-          2. 캔들 간격
+          2. Candle Interval
         </label>
         <div className="grid grid-cols-3 gap-2">
           {CANDLE_UNITS.map((unit) => (
@@ -281,18 +281,18 @@ export function UpbitPresetForm() {
         <div className="flex items-center justify-between">
           <label className="input-label flex items-center gap-2">
             <Clock className="w-3.5 h-3.5 text-brand" />
-            3. 캔들 마감 시각 선택
+            3. Select Candle Close Time
           </label>
           <button
             type="button"
             onClick={handleRefreshSlots}
             className="flex items-center gap-1 px-2 py-1 text-[10px] text-slate-500 hover:text-slate-300 rounded border border-slate-700/50 transition-colors"
           >
-            <RefreshCw className="w-3 h-3" /> 새로고침
+            <RefreshCw className="w-3 h-3" /> Refresh
           </button>
         </div>
         <p className="text-[11px] text-slate-500 -mt-2">
-          선택한 시각에 캔들이 마감되면 에이전트가 데이터를 조회합니다.
+          When the candle closes at the selected time, agents will fetch the data.
         </p>
         <div className="space-y-1.5">
           {visibleSlots.map((slot, idx) => (
@@ -307,7 +307,7 @@ export function UpbitPresetForm() {
                   : 'bg-slate-800/40 border-slate-700/40 text-slate-400 hover:border-slate-600 hover:text-slate-300',
               )}
             >
-              <span className="font-mono font-medium">{slot.closeTime.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })}</span>
+              <span className="font-mono font-medium">{slot.closeTime.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false })}</span>
               <span className="px-2 py-0.5 rounded-full text-[10px] bg-slate-700/50">+{formatDuration(Math.max(0, Math.floor((slot.closeTime.getTime() - now.getTime()) / 1000)))}</span>
             </button>
           ))}
@@ -318,7 +318,7 @@ export function UpbitPresetForm() {
       <div className="glass-card p-5 space-y-4">
         <label className="input-label flex items-center gap-2">
           <ShieldCheck className="w-3.5 h-3.5 text-brand" />
-          4. 파라미터 설정
+          4. Parameter Settings
         </label>
         <div className="max-w-xs">
           <label className="text-[11px] text-slate-500 mb-1.5 block">Quorum Required</label>
@@ -337,8 +337,8 @@ export function UpbitPresetForm() {
       <div className="glass-card p-4 border-brand/20 bg-brand/5 flex items-center gap-3">
         <ShieldCheck className="w-5 h-5 text-brand" />
         <div className="text-xs">
-          <p className="text-slate-200 font-bold">오라클 생성 비용: 100 TON</p>
-          <p className="text-slate-500">생성 시점에 100 TON이 차감되며 트레저리로 전송됩니다.</p>
+          <p className="text-slate-200 font-bold">Oracle Creation Fee: 10 TOKAMAK</p>
+          <p className="text-slate-500">10 TOKAMAK is deducted at creation and sent to the treasury.</p>
         </div>
       </div>
 
@@ -359,7 +359,7 @@ export function UpbitPresetForm() {
               Processing...
             </>
           ) : !isAllowanceSufficient ? (
-            <>Approve 100 TON</>
+            <>Approve 10 TOKAMAK</>
           ) : (
             <>
               <Send className="w-4 h-4" />

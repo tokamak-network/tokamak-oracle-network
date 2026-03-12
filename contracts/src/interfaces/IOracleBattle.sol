@@ -50,6 +50,14 @@ interface IOracleBattle {
         uint256 disputeWindow;     // Oracle dispute window
     }
 
+    /// @notice ERC-2612 permit signature components
+    struct PermitSignature {
+        uint256 deadline;
+        uint8 v;
+        bytes32 r;
+        bytes32 s;
+    }
+
     // Events
     event BattleCreated(
         uint256 indexed gameId,
@@ -79,10 +87,12 @@ interface IOracleBattle {
     /// @param params Game parameters
     /// @param participations Array of participation structs
     /// @param signatures Array of EIP-712 signatures
+    /// @param permits Array of ERC-2612 permit signatures for gasless token approval
     function createAndStartBattle(
         BattleParams calldata params,
         BattleParticipation[] calldata participations,
-        bytes[] calldata signatures
+        bytes[] calldata signatures,
+        PermitSignature[] calldata permits
     ) external returns (uint256 gameId);
 
     /// @notice Distribute rewards based on oracle result (called after oracle finalization)

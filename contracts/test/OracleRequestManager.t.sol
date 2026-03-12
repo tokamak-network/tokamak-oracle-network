@@ -33,7 +33,7 @@ contract GasGuzzlerCallbackTarget is ITokamakOracleCallback {
 }
 
 contract OracleRequestManagerTest is TestSetup {
-    uint256 internal constant REGISTRATION_FEE = 100 ether;
+    uint256 internal constant REGISTRATION_FEE = 10 ether;
     uint256 internal constant DAILY_FEE = 1 ether;
 
     function setUp() public override {
